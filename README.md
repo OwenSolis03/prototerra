@@ -263,22 +263,21 @@ Elevation datums on the Moon and Mars are fundamentally different from Earth's g
 - **Patch Grid:** 64 × 64 pixels at 500 meters per pixel (32.0 × 32.0 km footprint).
 - **Invariance:** Geodesic distances, true slopes, and surface curvatures are preserved uniformly regardless of planetary latitude or body curvature.
 
-### 2. Scale-Invariant Morphometric Feature Vector
-From each 64 × 64 patch, a deterministic vector of morphometric metrics is computed:
-- **Relief ($\Delta h$):** $h_{\max} - h_{\min}$ within the 32 km window.
+### 2. Datum-Invariant Morphometric Feature Vector
+From each 64 × 64 patch, a deterministic vector of 6 morphometric metrics is computed (`scripts/pipeline/features.py`; raw mean elevation is stored for context only and never matched across bodies):
+- **Relief ($\Delta h$):** Robust vertical relief $P_{95}(h) - P_{5}(h)$ within the 32 km window.
 - **Mean Slope ($\mu_{\theta}$) & 90th Percentile Slope ($p_{90,\theta}$):** Calculated using 2nd-order central differences in degrees.
-- **Terrain Ruggedness Index (TRI):** Root mean squared elevation difference between adjacent pixels.
-- **Detrended Surface Roughness ($\sigma_{\text{detrend}}$):** Standard deviation of elevation residuals after subtracting a best-fit 2D planar trend.
+- **Terrain Ruggedness Index (TRI):** Riley's index — mean over interior pixels of $\sqrt{\sum_{k \in \mathcal{N}_8} (h_k - h_{ij})^2}$ across the 8 adjacent pixels.
+- **Detrended Surface Roughness ($\sigma_{\text{detrend}}$):** Standard deviation of elevation residuals after subtracting a best-fit 2D planar trend (OLS).
 - **Hypsometric Integral ($HI$):** Normalized area-elevation distribution:
   $$HI = \frac{\bar{h} - h_{\min}}{h_{\max} - h_{\min}}$$
 
 ### 3. Explainable Mission Similarity Index (MSI) via RBF Kernels
-Rather than opaque "black-box" neural scores, similarity along each physical dimension $i$ is calculated using a Gaussian Radial Basis Function (RBF) kernel:
-$$S_i(x, y) = \exp\left( -\frac{(x_i - y_i)^2}{2\sigma_i^2} \right)$$
-where $\sigma_i$ corresponds to the empirical standard deviation of that feature across Earth's bare terrain.
+Rather than opaque "black-box" neural scores, heavy-tailed features (`relief_m`, `detrended_std_m`, `tri_m`) are transformed with $\ln(1+x)$ and all 6 morphometric features are standardized into **Earth units** via robust z-scores ($z_k = (x'_k - \operatorname{med}_E) / (1.4826 \cdot \operatorname{MAD}_E)$). Each physical dimension $d$ produces a similarity score $S_d \in [0, 1]$ via a Gaussian Radial Basis Function (RBF) kernel (using RMS z-distance for `topography` and `roughness`, one-sided NDVI penalty for `environment`, within-planet percentile ranks for `thermal`, `dust`, and `ice`, and an 8-class matrix for `geology`):
+$$S_d(E, T) = \exp\left( -\frac{D_d(E, T)^2}{2\sigma_d^2} \right)$$
 
-The composite **Mission Similarity Index (MSI)** is the normalized weighted combination:
-$$\text{MSI} = \frac{\sum_{i=1}^{M} w_i \cdot S_i}{\sum_{i=1}^{M} w_i}$$
+The composite **Mission Similarity Index (MSI)** is the normalized weighted arithmetic mean over the target's available dimensions $\mathcal{D}_T$ (with missing Earth measurements scored as `0.0` under Case C):
+$$\text{MSI} = \frac{\sum_{d \in \mathcal{D}_T} w_d \cdot \tilde{S}_d}{\sum_{d \in \mathcal{D}_T} w_d}$$
 
 ### 4. Mission Presets
 Engineers can instantly tailor site rankings for specific operational testing goals (calibrated in `scripts/pipeline/match.py`):
