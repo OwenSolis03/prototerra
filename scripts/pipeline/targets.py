@@ -927,7 +927,7 @@ def run(
             print(
                 f"[CLUSTER] {body} #{rank:02d}  frac={float(crow['cluster_frac']):.1%}  "
                 f"rep=({float(crow['lat']):.2f}, {float(crow['lon']):.2f})  "
-                f"slope_med={float(srow['mean_slope_deg_median']):.2f}°  "
+                f"slope_med={float(srow['median_slope_deg_median']):.2f}°  "
                 f"relief_med={float(srow['relief_m_median']):.0f} m  -> {crow['name']}"
             )
 
