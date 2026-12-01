@@ -33,7 +33,7 @@ import time
 import numpy as np
 import pandas as pd
 
-from .config import BODY_RADII_M, YUCA_PROJECT_DIR
+from .config import BODY_RADII_M, FEATURE_NAMES, YUCA_PROJECT_DIR
 from .geology_rules import GEO_CLASSES, GEO_SIMILARITY
 from .match import (
     DIMENSIONS,
@@ -562,7 +562,8 @@ def build_universe_dict(
             selected_by = [tok for tok in str(m_row.get("selected_by", "")).split(",") if tok]
             features_dict = {
                 feat: _round_val(e_row.get(feat), 2)
-                for feat in [*MATCH_FEATURES, "mean_elev_m"]
+                for feat in FEATURE_NAMES
+                if feat in e_row
             }
             earth_env = {
                 "ndvi_max": _round_val(e_row.get("ndvi_max"), 2),
@@ -632,7 +633,8 @@ def build_universe_dict(
 
         t_features = {
             feat: _round_val(t_row.get(feat), 2)
-            for feat in [*MATCH_FEATURES, "mean_elev_m"]
+            for feat in FEATURE_NAMES
+            if feat in t_row
         }
         target_entries.append(
             {

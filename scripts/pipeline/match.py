@@ -27,13 +27,13 @@ from .ice import S_ice
 logger = logging.getLogger(__name__)
 
 TOPO: list[str] = [
-    "mean_slope_deg",
+    "median_slope_deg",
     "p90_slope_deg",
     "relief_m",
     "hypsometric_integral",
 ]
-ROUGH: list[str] = ["detrended_std_m", "tri_m"]
-LOG_FEATURES: list[str] = ["relief_m", "detrended_std_m", "tri_m"]
+ROUGH: list[str] = ["detrended_mad_m", "tri_median_m"]
+LOG_FEATURES: list[str] = ["relief_m", "detrended_mad_m", "tri_median_m"]
 MATCH_FEATURES: list[str] = TOPO + ROUGH
 
 DIMENSION_KEYS: tuple[str, ...] = (

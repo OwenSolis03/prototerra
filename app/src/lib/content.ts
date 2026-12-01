@@ -18,9 +18,12 @@ export const DIM_LABEL: Record<Dimension, { label: string; hint: string }> = {
 
 export const FEATURE_LABEL: Record<string, { label: string; unit: string; dim: Dimension | null }> = {
   mean_slope_deg: { label: "Mean slope", unit: "°", dim: "topography" },
+  median_slope_deg: { label: "Median slope", unit: "°", dim: "topography" },
   p90_slope_deg: { label: "P90 slope", unit: "°", dim: "topography" },
   detrended_std_m: { label: "Elevation σ", unit: "m", dim: "roughness" },
+  detrended_mad_m: { label: "Detrended MAD", unit: "m", dim: "roughness" },
   tri_m: { label: "TRI", unit: "m", dim: "roughness" },
+  tri_median_m: { label: "Median TRI", unit: "m", dim: "roughness" },
   relief_m: { label: "Relief", unit: "m", dim: "topography" },
   hypsometric_integral: { label: "Hypsometric integral", unit: "", dim: "topography" },
   mean_elev_m: { label: "Mean elevation", unit: "m", dim: null },

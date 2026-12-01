@@ -28,26 +28,26 @@ $$x = R \cdot k' \cos\phi \sin(\lambda - \lambda_0), \qquad y = R \cdot k' \big(
 
 ---
 
-### 2. Datum-Invariant Morphometric Feature Vector
+### 2. Datum-Invariant, Peak-Robust Morphometric Feature Vector
 
-Because vertical datums differ across celestial bodies, raw mean elevation ($\bar{z}$) is stored for context only and **never matched across bodies**. For each $64 \times 64$ patch, a 6-dimensional morphometric feature vector $\mathbf{x} \in \mathbb{R}^6$ is extracted (`scripts/pipeline/features.py`):
+Because vertical datums differ across celestial bodies, raw mean elevation ($\bar{z}$) is stored for context only and **never matched across bodies**. To prevent isolated tall peaks or cliffs surrounded by flat terrain from dragging patch averages, PROTOTERRA matches on **robust in-patch estimators** ($\mathbf{x} \in \mathbb{R}^6$, computed alongside diagnostic means in `scripts/pipeline/features.py`):
 
-$$\mathbf{x} = \Big[\bar{s},\ s_{90},\ \text{relief},\ HI,\ \sigma_d,\ \text{TRI}\Big]$$
+$$\mathbf{x} = \Big[s_{50},\ s_{90},\ \text{relief},\ HI,\ \text{MAD}_d,\ \text{TRI}_{50}\Big]$$
 
-- **$\bar{s}$ (Mean Slope) & $s_{90}$ (90th Percentile Slope):** Derived from 2nd-order central finite differences (in degrees):
+- **$s_{50}$ (Median Slope) & $s_{90}$ (90th Percentile Slope):** Derived from 2nd-order central finite differences (in degrees). Pairing $s_{50}$ with $s_{90}$ separates mostly-flat terrain containing an isolated steep peak from uniformly sloped terrain:
   $$s_{ij} = \arctan\sqrt{\left(\frac{\partial z}{\partial x}\right)^2 + \left(\frac{\partial z}{\partial y}\right)^2}$$
 - **$\text{relief}$ (Robust Topographic Relief):** $P_{95}(z) - P_{5}(z)$ within the 32 km patch (robust to single-pixel DEM artifacts).
 - **$HI$ (Hypsometric Integral):** Dimensionless area-elevation distribution:
   $$HI = \frac{\bar{z} - z_{\min}}{z_{\max} - z_{\min}}$$
-- **$\sigma_d$ (Detrended Roughness):** Standard deviation of elevation residuals $z - \hat{z}$ after subtracting a best-fit 2D planar trend $\hat{z} = ax + by + c$ via ordinary least squares.
-- **$\text{TRI}$ (Riley's Terrain Ruggedness Index):** Mean over interior pixels of the Euclidean elevation difference to the 8-connected neighborhood:
-  $$\text{TRI} = \operatorname*{mean}_{(i,j)} \sqrt{\sum_{k \in \mathcal{N}_8(i,j)} (z_k - z_{ij})^2}$$
+- **$\text{MAD}_d$ (Huber-Detrended Robust Roughness):** $1.4826 \cdot \operatorname{MAD}(z - \hat{z})$ after subtracting a 2D planar trend $\hat{z} = ax + by + c$ fitted via Huber IRLS ($k = 1.345$), preventing isolated peaks from tilting the plane or inflating residuals quadratically.
+- **$\text{TRI}_{50}$ (Median Riley's Terrain Ruggedness Index):** Median over interior pixels of the 8-neighborhood Euclidean elevation difference:
+  $$\text{TRI}_{50} = \operatorname*{median}_{(i,j)} \sqrt{\sum_{k \in \mathcal{N}_8(i,j)} (z_k - z_{ij})^2}$$
 
 ---
 
 ### 3. Robust Earth-Unit Normalization & Gaussian RBF Kernels
 
-Heavy-tailed non-negative features (`relief_m`, `detrended_std_m`, `tri_m`) are first log-transformed via $x' = \ln(1 + x)$. Every matching feature is then standardized into **Earth units** using the median and Median Absolute Deviation (MAD) fitted exclusively on bare Earth candidate patches (`scripts/pipeline/match.py`):
+Heavy-tailed non-negative features (`relief_m`, `detrended_mad_m`, `tri_median_m`) are first log-transformed via $x' = \ln(1 + x)$. Every matching feature is then standardized into **Earth units** using the median and Median Absolute Deviation (MAD) fitted exclusively on bare Earth candidate patches (`scripts/pipeline/match.py`):
 
 $$z_k = \frac{x'_k - \operatorname{med}_E(x'_k)}{1.4826 \cdot \operatorname{MAD}_E(x'_k)}, \qquad \operatorname{MAD}_E(x'_k) = \operatorname{med}_E\!\left|x'_k - \operatorname{med}_E(x'_k)\right|$$
 
@@ -56,8 +56,8 @@ For each physical dimension $d$, the distance $D_d(E, T)$ between an Earth patch
 $$S_d(E, T) = \exp\!\left(-\frac{D_d(E, T)^2}{2\sigma_d^2}\right)$$
 
 #### The 7 Scored Physical Similarity Dimensions:
-1. **$S_{\text{topo}}$ (Topography):** RBF kernel ($\sigma = 1$) over the RMS Earth-unit distance across $\mathcal{T} = \{\bar{s},\, s_{90},\, \text{relief},\, HI\}$: $D_{\text{topo}} = \sqrt{\frac{1}{4}\sum_{k \in \mathcal{T}} (z_k^E - z_k^T)^2}$.
-2. **$S_{\text{rough}}$ (Roughness):** RBF kernel ($\sigma = 1$) over the RMS Earth-unit distance across $\mathcal{R} = \{\sigma_d,\, \text{TRI}\}$: $D_{\text{rough}} = \sqrt{\frac{1}{2}\sum_{k \in \mathcal{R}} (z_k^E - z_k^T)^2}$.
+1. **$S_{\text{topo}}$ (Topography):** RBF kernel ($\sigma = 1$) over the RMS Earth-unit distance across $\mathcal{T} = \{s_{50},\, s_{90},\, \text{relief},\, HI\}$: $D_{\text{topo}} = \sqrt{\frac{1}{4}\sum_{k \in \mathcal{T}} (z_k^E - z_k^T)^2}$.
+2. **$S_{\text{rough}}$ (Roughness):** RBF kernel ($\sigma = 1$) over the RMS Earth-unit distance across $\mathcal{R} = \{\text{MAD}_d,\, \text{TRI}_{50}\}$: $D_{\text{rough}} = \sqrt{\frac{1}{2}\sum_{k \in \mathcal{R}} (z_k^E - z_k^T)^2}$.
 3. **$S_{\text{env}}$ (Aridity / Bare Ground):** One-sided Gaussian penalty on Earth's annual maximum MODIS NDVI above $0.10$ ($\sigma = 0.10$): $S_{\text{env}} = \exp\!\big(-\max(0, \text{NDVI}_{\max} - 0.10)^2 / (2 \cdot 0.10^2)\big)$. Missing NDVI over permanent ice scores $1.0$.
 4. **$S_{\text{therm}}$ (Day–Night Thermal Contrast, Mars only):** RBF kernel ($\sigma = 0.15$) comparing within-planet percentile ranks of diurnal thermal contrast (Mars THEMIS day–night delta vs. Earth MODIS LST amplitude).
 5. **$S_{\text{geo}}$ (Regional Surface Materials):** Symmetric $8 \times 8$ categorical similarity matrix $M[c_T, c_E] \in [0, 1]$ bridging GLiM Earth lithologies with USGS Moon/Mars stratigraphic units.

@@ -42,14 +42,14 @@ from .iau import iau_label, load_gazetteer
 from .planet_features import PointSampler, compute_lunar_wac_percentile
 
 CLUSTER_FEATURES: list[str] = [
-    "mean_slope_deg",
+    "median_slope_deg",
     "p90_slope_deg",
     "relief_m",
     "hypsometric_integral",
-    "detrended_std_m",
-    "tri_m",
+    "detrended_mad_m",
+    "tri_median_m",
 ]
-LOG_FEATURES: list[str] = ["relief_m", "detrended_std_m", "tri_m"]
+LOG_FEATURES: list[str] = ["relief_m", "detrended_mad_m", "tri_median_m"]
 N_CLUSTERS: int = 30
 KMEANS_SEED: int = 42
 NEIGHBOR_OFFSET_KM: float = 16.0
@@ -127,6 +127,17 @@ def _nanmean32(values: list[object]) -> np.float32:
     if valid.size == 0:
         return np.float32(np.nan)
     return np.float32(np.mean(valid))
+
+
+def _nanmedian32(values: list[object]) -> np.float32:
+    arr = np.asarray(
+        [float(v) if _is_finite(v) else np.nan for v in values],
+        dtype=np.float64,
+    )
+    valid = arr[np.isfinite(arr)]
+    if valid.size == 0:
+        return np.float32(np.nan)
+    return np.float32(np.median(valid))
 
 
 def load_curated(path: Path = TARGETS_JSON) -> list[dict]:
@@ -243,7 +254,7 @@ def aggregate_patches(rows: list[dict | None], anchor_type: str, body: str) -> d
 
     out["status"] = "ok"
     for col in FEATURE_NAMES:
-        out[col] = _nanmean32([r.get(col) for r in valid_rows])
+        out[col] = _nanmedian32([r.get(col) for r in valid_rows])
 
     slopes = np.asarray(
         [float(r["mean_slope_deg"]) for r in valid_rows if _is_finite(r.get("mean_slope_deg"))],
@@ -528,9 +539,9 @@ def cluster_targets(
         lon = float(rep["lon"])
 
         sum_row = summary_by_rank.loc[rank]
-        med_slope = float(sum_row["mean_slope_deg_median"])
+        med_slope = float(sum_row["median_slope_deg_median"])
         med_relief = float(sum_row["relief_m_median"])
-        med_tri = float(sum_row["tri_m_median"])
+        med_tri = float(sum_row["tri_median_m_median"])
 
         iau = iau_label(lat, lon, gaz, radius_km=radius_km)
 
@@ -542,7 +553,7 @@ def cluster_targets(
             "category": "Global terrain archetype (k-means)",
             "why": (
                 f"Archetype covering {c_frac:.1%} of {body_norm}'s 32 km patches: "
-                f"median mean slope {med_slope:.1f}°, relief {med_relief:.0f} m, TRI {med_tri:.0f} m."
+                f"median slope {med_slope:.1f}°, relief {med_relief:.0f} m, median TRI {med_tri:.0f} m."
             ),
             "lat": lat,
             "lon": lon,

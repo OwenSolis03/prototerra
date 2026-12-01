@@ -28,14 +28,19 @@ BODY_RADII_M: dict[str, float] = {
     "Mars": 3396190.0,
 }
 
-# The 7 canonical geomorphometric features computed for each 64x64 patch.
+# The 10 canonical geomorphometric features computed for each 64x64 patch
+# (including robust in-patch estimators immune to isolated peaks: median_slope_deg,
+# detrended_mad_m, tri_median_m).
 FEATURE_NAMES: list[str] = [
     "mean_slope_deg",
+    "median_slope_deg",
     "p90_slope_deg",
     "relief_m",
     "hypsometric_integral",
     "detrended_std_m",
+    "detrended_mad_m",
     "tri_m",
+    "tri_median_m",
     "mean_elev_m",
 ]
 

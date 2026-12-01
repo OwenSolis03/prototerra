@@ -263,17 +263,17 @@ Elevation datums on the Moon and Mars are fundamentally different from Earth's g
 - **Patch Grid:** 64 × 64 pixels at 500 meters per pixel (32.0 × 32.0 km footprint).
 - **Invariance:** Geodesic distances, true slopes, and surface curvatures are preserved uniformly regardless of planetary latitude or body curvature.
 
-### 2. Datum-Invariant Morphometric Feature Vector
-From each 64 × 64 patch, a deterministic vector of 6 morphometric metrics is computed (`scripts/pipeline/features.py`; raw mean elevation is stored for context only and never matched across bodies):
+### 2. Datum-Invariant, Peak-Robust Morphometric Feature Vector
+From each 64 × 64 patch, a deterministic vector of 6 robust matching metrics is computed (`scripts/pipeline/features.py`, alongside diagnostic means; raw mean elevation is stored for context only and never matched across bodies):
 - **Relief ($\Delta h$):** Robust vertical relief $P_{95}(h) - P_{5}(h)$ within the 32 km window.
-- **Mean Slope ($\mu_{\theta}$) & 90th Percentile Slope ($p_{90,\theta}$):** Calculated using 2nd-order central differences in degrees.
-- **Terrain Ruggedness Index (TRI):** Riley's index — mean over interior pixels of $\sqrt{\sum_{k \in \mathcal{N}_8} (h_k - h_{ij})^2}$ across the 8 adjacent pixels.
-- **Detrended Surface Roughness ($\sigma_{\text{detrend}}$):** Standard deviation of elevation residuals after subtracting a best-fit 2D planar trend (OLS).
+- **Median Slope ($p_{50,\theta}$) & 90th Percentile Slope ($p_{90,\theta}$):** Calculated using 2nd-order central differences in degrees; pairing median and $P_{90}$ prevents isolated steep peaks from masquerading as uniformly sloped terrain.
+- **Median Terrain Ruggedness Index ($\text{TRI}_{50}$):** Median over interior pixels of Riley's $\sqrt{\sum_{k \in \mathcal{N}_8} (h_k - h_{ij})^2}$ across the 8 adjacent pixels.
+- **Huber-Detrended Robust Roughness ($\text{MAD}_{\text{detrend}}$):** $1.4826 \cdot \operatorname{MAD}(h - \hat{h})$ after subtracting a Huber IRLS 2D planar trend so isolated peaks do not tilt the reference plane.
 - **Hypsometric Integral ($HI$):** Normalized area-elevation distribution:
   $$HI = \frac{\bar{h} - h_{\min}}{h_{\max} - h_{\min}}$$
 
 ### 3. Explainable Mission Similarity Index (MSI) via RBF Kernels
-Rather than opaque "black-box" neural scores, heavy-tailed features (`relief_m`, `detrended_std_m`, `tri_m`) are transformed with $\ln(1+x)$ and all 6 morphometric features are standardized into **Earth units** via robust z-scores ($z_k = (x'_k - \operatorname{med}_E) / (1.4826 \cdot \operatorname{MAD}_E)$). Each physical dimension $d$ produces a similarity score $S_d \in [0, 1]$ via a Gaussian Radial Basis Function (RBF) kernel (using RMS z-distance for `topography` and `roughness`, one-sided NDVI penalty for `environment`, within-planet percentile ranks for `thermal`, `dust`, and `ice`, and an 8-class matrix for `geology`):
+Rather than opaque "black-box" neural scores, heavy-tailed features (`relief_m`, `detrended_mad_m`, `tri_median_m`) are transformed with $\ln(1+x)$ and all 6 morphometric features are standardized into **Earth units** via robust z-scores ($z_k = (x'_k - \operatorname{med}_E) / (1.4826 \cdot \operatorname{MAD}_E)$). Each physical dimension $d$ produces a similarity score $S_d \in [0, 1]$ via a Gaussian Radial Basis Function (RBF) kernel (using RMS z-distance for `topography` and `roughness`, one-sided NDVI penalty for `environment`, within-planet percentile ranks for `thermal`, `dust`, and `ice`, and an 8-class matrix for `geology`):
 $$S_d(E, T) = \exp\left( -\frac{D_d(E, T)^2}{2\sigma_d^2} \right)$$
 
 The composite **Mission Similarity Index (MSI)** is the normalized weighted arithmetic mean over the target's available dimensions $\mathcal{D}_T$ (with missing Earth measurements scored as `0.0` under Case C):
