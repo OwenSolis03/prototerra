@@ -25,8 +25,10 @@ export const STAGES: StageCopy[] = [
   {
     code: "STAGE.03",
     title: "MEASURE",
-    lead: "From each square we take six numbers that describe the terrain.",
-    body: ["How steep it is, how much relief it has, how bumpy it is. Elevation itself is never compared, because the reference levels of each planet differ."],
+    lead: "From each square we take eight numbers that describe the terrain.",
+    body: [
+      "How steep it is, how much relief it has, whether ridges align in one direction, and how bumpy it stays across scales. Elevation itself is never compared, because the reference levels of each planet differ.",
+    ],
   },
   {
     code: "STAGE.04",

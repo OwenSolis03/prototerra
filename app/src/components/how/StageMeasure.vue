@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 03 MEASURE: a terrain profile is drawn, then six bars (the footprint) grow from zero, labelled with the feature names.
+// 03 MEASURE: a terrain profile is drawn, then eight bars (the v3 footprint) grow from zero, labelled with the feature names.
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { createScope, createTimeline, stagger, svg } from "animejs";
 import { useInView } from "@/composables/useInView";
@@ -8,9 +8,18 @@ import { FEATURE_LABEL } from "@/lib/content";
 
 const root = ref<HTMLElement | null>(null);
 const reduced = useReducedMotion();
-const FEATURES = ["mean_slope_deg", "p90_slope_deg", "relief_m", "hypsometric_integral", "detrended_std_m", "tri_m"];
+const FEATURES = [
+  "median_slope_deg",
+  "p90_slope_deg",
+  "relief_m",
+  "hypsometric_integral",
+  "slope_anisotropy",
+  "detrended_mad_m",
+  "tri_median_m",
+  "hurst_exponent",
+];
 // Bar heights are decorative: they show the shape of a footprint, not any value.
-const HEIGHTS = [70, 96, 52, 84, 60, 40];
+const HEIGHTS = [68, 96, 54, 82, 62, 74, 46, 88];
 const names = computed(() => FEATURES.map((f) => (FEATURE_LABEL[f]?.label ?? f).toUpperCase()));
 const profile = "M0 150 C 40 110, 70 130, 110 90 S 180 60, 220 100 S 300 40, 340 80 S 420 70, 480 40";
 
@@ -34,12 +43,12 @@ onBeforeUnmount(() => scope?.revert());
 
 <template>
   <div ref="root" class="measure">
-    <svg viewBox="-80 0 560 440" class="measure__svg" role="img" aria-label="A terrain profile and six footprint bars labelled with the six terrain features">
+    <svg viewBox="-80 0 560 440" class="measure__svg" role="img" aria-label="A terrain profile and eight footprint bars labelled with the eight terrain features">
       <line x1="0" y1="160" x2="480" y2="160" class="measure__ground" />
       <path :d="profile" class="profile" fill="none" />
-      <g v-for="(h, i) in HEIGHTS" :key="i" :transform="`translate(${i * 80 + 20} 0)`">
-        <rect class="footprint-bar" x="0" :y="250 - h" width="40" :height="h" />
-        <text class="label footprint-name" x="40" y="266" text-anchor="end" transform="rotate(-62 40 266)">{{ names[i] }}</text>
+      <g v-for="(h, i) in HEIGHTS" :key="i" :transform="`translate(${i * 60 + 12} 0)`">
+        <rect class="footprint-bar" x="0" :y="250 - h" width="34" :height="h" />
+        <text class="label footprint-name" x="34" y="266" text-anchor="end" transform="rotate(-62 34 266)">{{ names[i] }}</text>
       </g>
     </svg>
   </div>

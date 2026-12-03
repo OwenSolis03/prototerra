@@ -109,20 +109,20 @@ export const STEPS: Step[] = [
   },
   {
     code: "STEP.03",
-    title: "SIX ROBUST TERRAIN FEATURES",
+    title: "EIGHT ROBUST MULTISCALE TERRAIN FEATURES",
     summary:
-      "One function computes the same six peak-robust terrain features for Earth, the Moon and Mars: median and 90th-percentile slope, relief, hypsometric integral, Huber-detrended MAD roughness and median terrain ruggedness. Diagnostic means and mean elevation are stored for context but never matched across bodies.",
+      "One function computes the same eight peak-robust terrain features for Earth, the Moon and Mars: median and 90th-percentile slope, relief, hypsometric integral, gradient structure-tensor directional anisotropy, Huber-detrended MAD roughness, median terrain ruggedness and multiscale Hurst scaling across 500 m, 2 km and 8 km. Diagnostic means and mean elevation are stored for context but never matched across bodies.",
     formulas: [
       String.raw`s_{ij}=\arctan\sqrt{\left(\frac{\partial z}{\partial x}\right)^{2}+\left(\frac{\partial z}{\partial y}\right)^{2}},\qquad s_{50}=P_{50}(s),\qquad s_{90}=P_{90}(s)`,
-      String.raw`\text{relief}=P_{95}(z)-P_{5}(z),\qquad HI=\frac{\bar{z}-z_{\min}}{z_{\max}-z_{\min}}`,
+      String.raw`\text{relief}=P_{95}(z)-P_{5}(z),\qquad HI=\frac{\bar{z}-z_{\min}}{z_{\max}-z_{\min}},\qquad A_\nabla=\frac{\lambda_1-\lambda_2}{\lambda_1+\lambda_2}\in[0,1]`,
       String.raw`\hat{z}=ax+by+c\ \ (\text{Huber IRLS}),\qquad \text{MAD}_d=1.4826\cdot\operatorname{MAD}\!\left(z-\hat{z}\right)`,
-      String.raw`TRI_{50}=\operatorname*{median}_{(i,j)}\sqrt{\sum_{k\in N_8(i,j)}\left(z_k-z_{ij}\right)^{2}}`,
+      String.raw`TRI_{50}=\operatorname*{median}_{(i,j)}\sqrt{\sum_{k\in N_8(i,j)}\left(z_k-z_{ij}\right)^{2}},\qquad H=\text{slope}\!\left(\ln TRI_\ell\ \text{vs}\ \ln\ell\right),\ \ell\in\{0.5,2,8\}\ \text{km}`,
     ],
     params: [
-      param("FEATURES", "6"),
+      param("FEATURES", "8"),
       param("SLOPE", "P50 · P90"),
-      param("ROUGHNESS", "MADd · TRI50"),
-      param("SHAPE", "RELIEF · HI"),
+      param("SHAPE", "RELIEF · HI · ANISOTROPY"),
+      param("ROUGHNESS", "MADd · TRI50 · HURST"),
     ],
     snippets: [{ file: "scripts/pipeline/features.py", lang: "python", code: extractBlock(featuresPy, "def compute_features(") }],
   },
@@ -130,9 +130,9 @@ export const STEPS: Step[] = [
     code: "STEP.04",
     title: "TARGETS ON THE MOON AND MARS",
     summary:
-      "There are 16 curated targets: 8 lunar candidate regions for Artemis III, anchored on the IAU feature of the same name, plus the rim of Shackleton; and 8 Martian sites, the landing sites and the shallow-ice region of Arcadia. Each body also has 30 terrain archetypes. A point anchor averages 5 patches (centre plus 4 neighbours, at least 3 valid). A rim anchor averages 8 patches around the rim every 45° (at least 5 valid). Archetypes are k-means clusters on standardised features, and the representative is the real patch nearest the centroid.",
+      "There are 16 curated targets: 8 lunar candidate regions for Artemis III, anchored on the IAU feature of the same name, plus the rim of Shackleton; and 8 Martian sites, the landing sites and the shallow-ice region of Arcadia. Each body also has 30 terrain archetypes. A point anchor takes the median across 5 patches (centre plus 4 neighbours, at least 3 valid), preventing isolated peaks from skewing the site. A rim anchor takes the median across 8 patches around the rim every 45° (at least 5 valid). Archetypes are k-means clusters on standardised features, and the representative is the real patch nearest the centroid.",
     formulas: [
-      String.raw`\mathbf{f}_T=\frac{1}{n}\sum_{p=1}^{n}\mathbf{f}_p,\qquad \min_{\mu,\,c}\ \sum_i\left\lVert \mathbf{x}_i-\mu_{c(i)}\right\rVert^{2},\qquad k=30`,
+      String.raw`\mathbf{f}_T=\operatorname*{median}_{p=1\ldots n}\mathbf{f}_p,\qquad \min_{\mu,\,c}\ \sum_i\left\lVert \mathbf{x}_i-\mu_{c(i)}\right\rVert^{2},\qquad k=30`,
     ],
     params: [
       param("NEIGHBOUR OFFSET", `${constOf(targetsPy, "NEIGHBOR_OFFSET_KM")} km`),
@@ -185,8 +185,8 @@ export const STEPS: Step[] = [
     summary:
       "Each dimension gives a similarity between 0 and 1 through a Gaussian kernel. Dimensions that cannot be compared in absolute units (thermal, dust, cold traps) compare percentile ranks within each planet: how extreme the site is at home.",
     formulas: [
-      String.raw`d_{\text{topo}}=\sqrt{\tfrac{1}{4}\sum_{k\in\mathcal{T}}\left(z^{E}_k-z^{T}_k\right)^{2}},\qquad S_{\text{topo}}=\exp\!\left(-\frac{d_{\text{topo}}^{2}}{2\sigma^{2}}\right),\quad \sigma=1`,
-      String.raw`d_{\text{rough}}=\sqrt{\tfrac{1}{2}\sum_{k\in\mathcal{R}}\left(z^{E}_k-z^{T}_k\right)^{2}},\qquad S_{\text{rough}}=\exp\!\left(-\frac{d_{\text{rough}}^{2}}{2\sigma^{2}}\right)`,
+      String.raw`\Sigma_{\text{reg}}=(1-\alpha)\Sigma_E+\alpha I\ \ (\alpha=0.05,\ \text{Winsorized }\pm 5\sigma),\qquad d_{G}=\sqrt{\tfrac{1}{p}\Delta\mathbf{z}^{\top}\Sigma_{\text{reg}}^{-1}\Delta\mathbf{z}}`,
+      String.raw`S_{\text{topo}}=\exp\!\left(-\frac{d_{\mathcal{T}}^{2}}{2\sigma^{2}}\right)\ \ (p=5),\qquad S_{\text{rough}}=\exp\!\left(-\frac{d_{\mathcal{R}}^{2}}{2\sigma^{2}}\right)\ \ (p=3),\quad \sigma=1`,
       String.raw`S_{\text{env}}=\exp\!\left(-\frac{\max\!\left(0,\ \mathrm{NDVI}_{\max}-0.10\right)^{2}}{2\,(0.10)^{2}}\right)`,
       String.raw`r=\frac{\operatorname{rank}(x)}{n}\ \ (\text{within its own planet}),\qquad S_{\text{thermal}}=\exp\!\left(-\frac{1}{2}\left(\frac{r_E-r_T}{0.15}\right)^{2}\right)`,
       String.raw`S_{\text{geo}}=M\!\left[c_T,\ c_E\right]\quad(\text{8-class similarity matrix})`,
@@ -205,7 +205,7 @@ export const STEPS: Step[] = [
       param("ICE LEVEL σ", constOf(icePy, "ICE_LEVEL_SIGMA")),
     ],
     notes: [
-      "Topography uses median slope (P50), p90 slope, relief and the hypsometric integral (set 𝒯). Roughness uses Huber-detrended MAD and median TRI (set ℛ).",
+      "Topography uses regularized Mahalanobis distance over median slope (P50), p90 slope, relief, hypsometric integral and directional anisotropy (set 𝒯, 5 features). Roughness uses regularized Mahalanobis distance over Huber-detrended MAD, median TRI and the multiscale Hurst exponent (set ℛ, 3 features).",
       "Missing NDVI (ice) counts as bare ground, so S_env = 1. Thermal and dust apply only to Mars.",
       "Near the equator (|latitude| < 15°, on the Earth patch or the target) the phase term is dropped and the divisor goes from 6 to 4. The dust phase is shifted by 180° in the southern hemisphere to align the seasons.",
       "I_E is 1 for an ice layer, 0.5 for frozen ground (daytime LST below 0 °C) and 0 otherwise.",
@@ -223,10 +223,10 @@ export const STEPS: Step[] = [
     code: "STEP.08",
     title: "MISSION SIMILARITY INDEX AND MISSING DATA",
     summary:
-      "The MSI is the weighted mean of the dimensions. Five mission presets fix the weights, and you can change them. Missing data has three cases. (A) The dimension does not apply to the body: it is ignored. (B) It is missing on the target: it is ignored, but if the remaining weight falls below 0.6 the target is not ranked for that preset. (C) The target has it and the Earth patch does not: it counts as 0, because there is no evidence and no credit. Before this rule the dust preset sent Martian targets to Antarctica, which has no dust data, and that 40 % of weight vanished.",
+      "The MSI combines the dimensions via either Standard (weighted arithmetic) or Strict (non-compensatory weighted geometric) aggregation—where a severe mismatch on any weighted dimension cannot be masked by high scores elsewhere. Five mission presets fix the default weights, and you can change them. Missing data has three cases. (A) The dimension does not apply to the body: it is ignored. (B) It is missing on the target: it is ignored, but if the remaining weight falls below 0.6 the target is not ranked for that preset. (C) The target has it and the Earth patch does not: it counts as 0, because there is no evidence and no credit. Before this rule the dust preset sent Martian targets to Antarctica, which has no dust data, and that 40 % of weight vanished.",
     formulas: [
-      String.raw`\mathrm{MSI}=\frac{\sum_{d\in\mathcal{D}_T}w_d\,\tilde{S}_d}{\sum_{d\in\mathcal{D}_T}w_d},\qquad \tilde{S}_d=\begin{cases}S_d&\text{if measured on Earth}\\[2pt]0&\text{otherwise}\end{cases}`,
-      String.raw`\text{coverage}=\frac{\sum_{d\in\mathcal{D}_T}w_d}{\sum_{d\in\mathcal{A}_b}w_d}\ \ge\ 0.6`,
+      String.raw`\mathrm{MSI}_{\text{arith}}=\frac{\sum_{d\in\mathcal{D}_T}w_d\,\tilde{S}_d}{\sum_{d\in\mathcal{D}_T}w_d},\qquad \mathrm{MSI}_{\text{geom}}=\exp\!\left(\frac{\sum_{d\in\mathcal{D}_T}w_d\ln\max(\tilde{S}_d,10^{-3})}{\sum_{d\in\mathcal{D}_T}w_d}\right)`,
+      String.raw`\tilde{S}_d=\begin{cases}S_d&\text{if measured on Earth}\\[2pt]0&\text{otherwise}\end{cases},\qquad \text{coverage}=\frac{\sum_{d\in\mathcal{D}_T}w_d}{\sum_{d\in\mathcal{A}_b}w_d}\ \ge\ 0.6`,
     ],
     params: [
       param("EARTH MISSING", constOf(matchPy, "EARTH_MISSING_SCORE")),
@@ -284,7 +284,7 @@ export const STEPS: Step[] = [
     code: "STEP.11",
     title: "RE-WEIGHTING IN THE BROWSER",
     summary:
-      "The exported JSON keeps the sub-scores, so the app recalculates the MSI when a slider moves. An optional road-distance factor, controlled by λ, lowers the score of sites far from a road.",
+      "The exported JSON keeps the sub-scores, so the app recalculates the MSI in real time when sliders move, when switching between Standard (arithmetic) and Strict (geometric) aggregation, or when filtering countries. An optional road-distance factor, controlled by λ, lowers the score of sites far from a road.",
     formulas: [
       String.raw`\mathrm{MSI}_{\lambda}=\mathrm{MSI}\cdot\left(1-\lambda+\lambda\,e^{-d_{\text{road}}/100\ \text{km}}\right),\qquad \lambda\in[0,\ 0.3]`,
     ],
