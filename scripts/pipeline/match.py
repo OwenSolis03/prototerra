@@ -31,10 +31,14 @@ TOPO: list[str] = [
     "p90_slope_deg",
     "relief_m",
     "hypsometric_integral",
+    "slope_anisotropy",
 ]
-ROUGH: list[str] = ["detrended_mad_m", "tri_median_m"]
+ROUGH: list[str] = ["detrended_mad_m", "tri_median_m", "hurst_exponent"]
 LOG_FEATURES: list[str] = ["relief_m", "detrended_mad_m", "tri_median_m"]
 MATCH_FEATURES: list[str] = TOPO + ROUGH
+MAHALANOBIS_SHRINKAGE: float = 0.05
+MAHALANOBIS_Z_CLIP: float = 5.0
+MSI_GEOM_EPS: float = 1e-3
 
 DIMENSION_KEYS: tuple[str, ...] = (
     "topography",
@@ -239,20 +243,53 @@ def preprocess_feature(values: np.ndarray | pd.Series, feature: str) -> np.ndarr
     return arr
 
 
+def _robust_inv_cov(
+    z_block: np.ndarray,
+    shrinkage: float = MAHALANOBIS_SHRINKAGE,
+    z_clip: float = MAHALANOBIS_Z_CLIP,
+) -> np.ndarray:
+    """Compute a regularized, positive-definite inverse covariance matrix in robust z-score space.
+
+    Winsorizes extreme z-scores at +/- z_clip and applies shrinkage toward the identity matrix
+    so Mahalanobis distance stays well-conditioned and reduces cleanly to Euclidean when n is small.
+    """
+    m = z_block.shape[1]
+    eye = np.eye(m, dtype=np.float64)
+    finite_rows = np.all(np.isfinite(z_block), axis=1)
+    sub = z_block[finite_rows]
+    if sub.shape[0] < m + 2:
+        return eye
+    clipped = np.clip(sub, -z_clip, z_clip)
+    cov = np.cov(clipped, rowvar=False)
+    if cov.ndim == 0:
+        cov = np.array([[float(cov)]], dtype=np.float64)
+    if not np.all(np.isfinite(cov)):
+        return eye
+    reg = (1.0 - shrinkage) * cov + shrinkage * eye
+    try:
+        inv = np.linalg.inv(reg)
+    except np.linalg.LinAlgError:
+        return eye
+    return inv if np.all(np.isfinite(inv)) else eye
+
+
 @dataclass
 class Normalizer:
-    """Robust Earth-based feature normalizer (median and 1.4826 * MAD after log1p)."""
+    """Robust Earth-based feature normalizer (median, 1.4826 * MAD, and regularized block covariances)."""
 
     median: dict[str, float]
     scale: dict[str, float]
+    inv_cov_topo: np.ndarray | None = None
+    inv_cov_rough: np.ndarray | None = None
 
     @classmethod
     def fit_earth(cls, earth: pd.DataFrame) -> "Normalizer":
-        """Fit medians and MAD scales exclusively on Earth candidate rows."""
+        """Fit medians, MAD scales, and regularized TOPO/ROUGH inverse covariances on Earth rows."""
         if earth.empty:
             raise ValueError("Cannot fit Normalizer on an empty Earth DataFrame.")
         medians: dict[str, float] = {}
         scales: dict[str, float] = {}
+        z_cols: list[np.ndarray] = []
         for feat in MATCH_FEATURES:
             if feat not in earth.columns:
                 raise KeyError(f"Missing match feature column in Earth data: {feat!r}")
@@ -273,10 +310,20 @@ class Normalizer:
                 sc = MAD_FLOOR
             medians[feat] = med
             scales[feat] = sc
-        return cls(median=medians, scale=scales)
+            z_cols.append((vals - med) / sc)
+        z_mat = np.column_stack(z_cols)
+        n_topo = len(TOPO)
+        inv_topo = _robust_inv_cov(z_mat[:, :n_topo])
+        inv_rough = _robust_inv_cov(z_mat[:, n_topo:])
+        return cls(
+            median=medians,
+            scale=scales,
+            inv_cov_topo=inv_topo,
+            inv_cov_rough=inv_rough,
+        )
 
     def transform(self, df: pd.DataFrame) -> np.ndarray:
-        """Transform MATCH_FEATURES into an (n, 6) z-score matrix in Earth units."""
+        """Transform MATCH_FEATURES into an (n, len(MATCH_FEATURES)) z-score matrix in Earth units."""
         n = len(df)
         z = np.empty((n, len(MATCH_FEATURES)), dtype=np.float64)
         for j, feat in enumerate(MATCH_FEATURES):
@@ -288,11 +335,17 @@ class Normalizer:
 
     def to_dict(self) -> dict[str, object]:
         """Serialize normalization parameters for universe JSON metadata."""
-        return {
+        out: dict[str, object] = {
             "median": {k: float(v) for k, v in self.median.items()},
             "scale": {k: float(v) for k, v in self.scale.items()},
             "log1p": list(LOG_FEATURES),
+            "mahalanobis_shrinkage": float(MAHALANOBIS_SHRINKAGE),
         }
+        if self.inv_cov_topo is not None:
+            out["inv_cov_topo"] = [[round(float(x), 6) for x in row] for row in self.inv_cov_topo]
+        if self.inv_cov_rough is not None:
+            out["inv_cov_rough"] = [[round(float(x), 6) for x in row] for row in self.inv_cov_rough]
+        return out
 
 
 def thermal_ranks(
@@ -339,6 +392,15 @@ def thermal_ranks(
     return zt_e, zt_t
 
 
+def _block_rms_sq(diff: np.ndarray, inv_cov: np.ndarray | None) -> np.ndarray:
+    """Compute (1/m) * diff^T inv_cov diff per row (reduces to RMS Euclidean^2 when inv_cov is None)."""
+    m = float(diff.shape[1])
+    if inv_cov is None:
+        return np.sum(diff * diff, axis=1) / m
+    quad = np.einsum("ij,jk,ik->i", diff, inv_cov, diff)
+    return np.maximum(0.0, quad) / m
+
+
 def dimension_scores(
     z_e: np.ndarray,
     z_t: np.ndarray,
@@ -346,6 +408,8 @@ def dimension_scores(
     zt_e: np.ndarray | float,
     zt_t: float | None,
     sigma_scale: float = 1.0,
+    inv_cov_topo: np.ndarray | None = None,
+    inv_cov_rough: np.ndarray | None = None,
 ) -> dict[str, np.ndarray]:
     """Compute vectorized RBF dimension scores over Earth rows for one target."""
     if sigma_scale <= 0.0:
@@ -364,12 +428,12 @@ def dimension_scores(
     zt_e_arr = np.broadcast_to(np.asarray(zt_e, dtype=np.float64), (n,))
 
     n_topo = len(TOPO)
-    d_topo = np.sqrt(np.sum((z_e_arr[:, :n_topo] - z_t_arr[:n_topo]) ** 2, axis=1)) / math.sqrt(n_topo)
-    d_rough = np.sqrt(np.sum((z_e_arr[:, n_topo:] - z_t_arr[n_topo:]) ** 2, axis=1)) / math.sqrt(len(ROUGH))
+    d_topo_sq = _block_rms_sq(z_e_arr[:, :n_topo] - z_t_arr[:n_topo], inv_cov_topo)
+    d_rough_sq = _block_rms_sq(z_e_arr[:, n_topo:] - z_t_arr[n_topo:], inv_cov_rough)
 
     denom_sigma2 = 2.0 * float(sigma_scale) ** 2
-    s_topo = np.exp(-(d_topo ** 2) / denom_sigma2)
-    s_rough = np.exp(-(d_rough ** 2) / denom_sigma2)
+    s_topo = np.exp(-d_topo_sq / denom_sigma2)
+    s_rough = np.exp(-d_rough_sq / denom_sigma2)
 
     s_env = np.ones(n, dtype=np.float64)
     finite_ndvi = np.isfinite(ndvi_arr)
@@ -484,14 +548,24 @@ def msi(
     *,
     target_dims: frozenset[str] | set[str] | None = None,
     earth_missing_score: float = EARTH_MISSING_SCORE,
+    aggregation: str = "arithmetic",
+    geom_eps: float = MSI_GEOM_EPS,
 ) -> np.ndarray | float:
-    """Compute weighted mean similarity over non-null weighted dimensions.
+    """Compute weighted similarity over non-null weighted dimensions.
+
+    Supports two aggregation modes:
+    - ``arithmetic`` (default): weighted arithmetic mean ``sum(w * S) / sum(w)``.
+    - ``geometric`` (non-compensatory): weighted geometric mean ``exp(sum(w * ln(max(S, eps))) / sum(w))``,
+      penalizing severe mismatches in any weighted dimension.
 
     Case-C policy: when target_dims is provided, dimensions in target_dims with
     missing (non-finite) Earth scores count as earth_missing_score (0.0). Dimensions
     not in target_dims (cases A and B) are ignored. When target_dims is None, legacy
     behaviour is preserved.
     """
+    if aggregation not in ("arithmetic", "geometric"):
+        raise ValueError(f"Unsupported aggregation={aggregation!r}; expected 'arithmetic' or 'geometric'.")
+    use_geom = aggregation == "geometric"
     raw_arrays = {k: np.asarray(v, dtype=np.float64) for k, v in scores.items()}
     is_scalar = all(arr.ndim == 0 for arr in raw_arrays.values())
     if is_scalar:
@@ -507,13 +581,15 @@ def msi(
             finite = np.isfinite(val)
             if target_dims is None:
                 if finite:
-                    num += w_f * val
+                    num += w_f * (math.log(max(val, geom_eps)) if use_geom else val)
                     den += w_f
             else:
                 score_val = val if finite else float(earth_missing_score)
-                num += w_f * score_val
+                num += w_f * (math.log(max(score_val, geom_eps)) if use_geom else score_val)
                 den += w_f
-        return float(num / den) if den > 0.0 else float("nan")
+        if den <= 0.0:
+            return float("nan")
+        return float(math.exp(num / den)) if use_geom else float(num / den)
 
     length = max((arr.shape[0] for arr in raw_arrays.values() if arr.ndim >= 1), default=0)
     num_arr = np.zeros(length, dtype=np.float64)
@@ -527,15 +603,26 @@ def msi(
         arr = np.broadcast_to(raw_arrays[dim], (length,))
         finite = np.isfinite(arr)
         if target_dims is None:
-            num_arr[finite] += w_f * arr[finite]
+            if use_geom:
+                num_arr[finite] += w_f * np.log(np.maximum(arr[finite], geom_eps))
+            else:
+                num_arr[finite] += w_f * arr[finite]
             den_arr[finite] += w_f
         else:
-            num_arr += w_f * np.where(finite, arr, float(earth_missing_score))
+            vals = np.where(finite, arr, float(earth_missing_score))
+            if use_geom:
+                num_arr += w_f * np.log(np.maximum(vals, geom_eps))
+            else:
+                num_arr += w_f * vals
             den_arr += w_f
 
     out = np.full(length, np.nan, dtype=np.float64)
     has_weight = den_arr > 0.0
-    out[has_weight] = num_arr[has_weight] / den_arr[has_weight]
+    out[has_weight] = (
+        np.exp(num_arr[has_weight] / den_arr[has_weight])
+        if use_geom
+        else (num_arr[has_weight] / den_arr[has_weight])
+    )
     return out
 
 
@@ -879,9 +966,24 @@ def mineral_scores(
     return out
 
 
-def score_target(ea: EarthArrays, tv: TargetVec, sigma_scale: float = 1.0) -> dict[str, np.ndarray]:
+def score_target(
+    ea: EarthArrays,
+    tv: TargetVec,
+    sigma_scale: float = 1.0,
+    inv_cov_topo: np.ndarray | None = None,
+    inv_cov_rough: np.ndarray | None = None,
+) -> dict[str, np.ndarray]:
     """Score all Earth patches on the eight dimensions for one target."""
-    scores = dimension_scores(ea.z_e, tv.z_t, ea.ndvi, ea.zt_e, tv.zt_t, sigma_scale=sigma_scale)
+    scores = dimension_scores(
+        ea.z_e,
+        tv.z_t,
+        ea.ndvi,
+        ea.zt_e,
+        tv.zt_t,
+        sigma_scale=sigma_scale,
+        inv_cov_topo=inv_cov_topo,
+        inv_cov_rough=inv_cov_rough,
+    )
     scores["geology"] = geology_scores(ea.geo_class, tv.geo_class)
     scores["dust"] = dust_scores(
         tv.body,
@@ -906,6 +1008,7 @@ def select_by_preset(
     *,
     body: str | None = None,
     target_dims: frozenset[str] | None = None,
+    aggregation: str = "arithmetic",
 ) -> tuple[dict[str, np.ndarray], dict[str, list[int]], dict[str, dict[str, object]]]:
     """MSI per preset over the whole Earth table and diverse top-N lists, respecting preset status."""
     presets = presets or PRESETS
@@ -936,7 +1039,7 @@ def select_by_preset(
             }
 
         msi_vals = np.asarray(
-            msi(scores, weights, target_dims=target_dims), dtype=np.float64
+            msi(scores, weights, target_dims=target_dims, aggregation=aggregation), dtype=np.float64
         )
         msi_by_preset[pkey] = msi_vals
         order = np.argsort(-np.where(np.isfinite(msi_vals), msi_vals, -np.inf), kind="mergesort")
@@ -1055,6 +1158,8 @@ def match_all(
     target_ids: list[str] | None = None,
     normalizer: Normalizer | None = None,
     meta_out: dict[str, object] | None = None,
+    distance_metric: str = "mahalanobis",
+    aggregation: str = "arithmetic",
 ) -> pd.DataFrame:
     """Score the whole Earth table per target on 7 dimensions and select diverse top-N per preset."""
     earth_df = earth.reset_index(drop=True).copy()
@@ -1108,9 +1213,17 @@ def match_all(
             continue
         tv = target_vec_from_row(t_row, z_t, float(zt_t_all[t_idx]))
         tdims = available_dims(tv)
-        scores = score_target(ea, tv, sigma_scale=sigma_scale)
+        inv_topo = norm.inv_cov_topo if distance_metric == "mahalanobis" else None
+        inv_rough = norm.inv_cov_rough if distance_metric == "mahalanobis" else None
+        scores = score_target(
+            ea,
+            tv,
+            sigma_scale=sigma_scale,
+            inv_cov_topo=inv_topo,
+            inv_cov_rough=inv_rough,
+        )
         msi_by_preset, selected_global, status_by_preset = select_by_preset(
-            scores, ea, body=tv.body, target_dims=tdims
+            scores, ea, body=tv.body, target_dims=tdims, aggregation=aggregation
         )
 
         for pkey in PRESET_KEYS:
@@ -1208,6 +1321,8 @@ def match_all(
         meta_out.update(
             {
                 "sigma_scale": float(sigma_scale),
+                "distance_metric": str(distance_metric),
+                "aggregation": str(aggregation),
                 "earth_patches_evaluated": int(n_earth),
                 "normalization": norm.to_dict(),
                 "retry_targets": [],
@@ -1244,6 +1359,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--mineral-dir", type=Path, default=None, help="T18 mineral run directory (optional)")
     p.add_argument("--out-dir", type=Path, required=True)
     p.add_argument("--sigma-scale", type=float, default=1.0)
+    p.add_argument("--metric", choices=("mahalanobis", "euclidean"), default="mahalanobis")
+    p.add_argument("--aggregation", choices=("arithmetic", "geometric"), default="arithmetic")
     p.add_argument("--targets", type=str, default=None, help="Comma-separated target_id list")
     return p.parse_args(argv)
 
@@ -1297,6 +1414,8 @@ def main(argv: list[str] | None = None) -> None:
         sigma_scale=args.sigma_scale,
         target_ids=target_filter,
         meta_out=meta,
+        distance_metric=args.metric,
+        aggregation=args.aggregation,
     )
     elapsed_s = time.perf_counter() - t0
 

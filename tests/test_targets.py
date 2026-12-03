@@ -166,9 +166,9 @@ def test_build_clusters_blobs() -> None:
     """3 separate Gaussian blobs yield 3 distinct, deterministic real patch representatives."""
     rng = np.random.default_rng(123)
     centers = [
-        (1.0, 2.0, 20.0, 0.2, 2.0, 4.0),
-        (12.0, 20.0, 900.0, 0.5, 45.0, 90.0),
-        (30.0, 45.0, 5000.0, 0.8, 300.0, 600.0),
+        (1.0, 2.0, 20.0, 0.2, 0.2, 2.0, 4.0, 0.4),
+        (12.0, 20.0, 900.0, 0.5, 0.5, 45.0, 90.0, 0.7),
+        (30.0, 45.0, 5000.0, 0.8, 0.8, 300.0, 600.0, 0.9),
     ]
     sizes = [130, 100, 70]
     rows: list[dict[str, object]] = []
@@ -223,10 +223,12 @@ def test_cluster_targets_schema() -> None:
                 "p90_slope_deg": np.float32(4.0),
                 "relief_m": np.float32(120.0),
                 "hypsometric_integral": np.float32(0.5),
+                "slope_anisotropy": np.float32(0.3),
                 "detrended_std_m": np.float32(15.0),
                 "detrended_mad_m": np.float32(15.0),
                 "tri_m": np.float32(25.0),
                 "tri_median_m": np.float32(25.0),
+                "hurst_exponent": np.float32(0.7),
                 "mean_elev_m": np.float32(-500.0),
                 "themis_day": np.float32(170.0),
                 "themis_night": np.float32(90.0),

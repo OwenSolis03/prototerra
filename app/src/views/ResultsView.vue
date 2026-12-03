@@ -39,6 +39,7 @@ const {
   selectedCountries,
   allCountries,
   countryFilter,
+  aggregation,
   bodyTargets,
   available,
   dimInfo,
@@ -57,6 +58,7 @@ const {
   addCountry,
   removeCountry,
   clearCountries,
+  setAggregation,
 } = useExplorer(universe);
 
 const stats = computed(() => (universe.value ? summary(universe.value) : null));
@@ -196,6 +198,7 @@ async function openFromTable(id: string, targetBody: Body) {
             :country-mode="countryMode"
             :selected-countries="selectedCountries"
             :all-countries="allCountries"
+            :aggregation="aggregation"
             @preset="choosePreset"
             @weight="changeWeight"
             @min-score="(v: number) => (minScore = v)"
@@ -205,6 +208,7 @@ async function openFromTable(id: string, targetBody: Body) {
             @add-country="addCountry"
             @remove-country="removeCountry"
             @clear-countries="clearCountries"
+            @aggregation="setAggregation"
           />
 
           <div class="explorer__maps">

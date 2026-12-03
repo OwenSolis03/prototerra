@@ -46,8 +46,10 @@ CLUSTER_FEATURES: list[str] = [
     "p90_slope_deg",
     "relief_m",
     "hypsometric_integral",
+    "slope_anisotropy",
     "detrended_mad_m",
     "tri_median_m",
+    "hurst_exponent",
 ]
 LOG_FEATURES: list[str] = ["relief_m", "detrended_mad_m", "tri_median_m"]
 N_CLUSTERS: int = 30

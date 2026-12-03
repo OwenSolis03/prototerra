@@ -4,7 +4,7 @@
 import { computed, ref } from "vue";
 import type { Body, Dimension, DimensionInfo, Preset, Weights } from "@/lib/types";
 import { DIMENSIONS } from "@/lib/types";
-import type { CountryFilterMode } from "@/lib/msi";
+import type { AggregationMode, CountryFilterMode } from "@/lib/msi";
 import { DIM_LABEL } from "@/lib/content";
 import { CONTROL_EXPLANATION, DIM_EXPLANATION, EXPLANATION_HEADINGS, INTRO, PRESET_EXPLANATION } from "@/lib/explanations";
 import InfoButton from "./InfoButton.vue";
@@ -24,6 +24,7 @@ const props = defineProps<{
   countryMode: CountryFilterMode;
   selectedCountries: string[];
   allCountries: string[];
+  aggregation: AggregationMode;
 }>();
 
 const emit = defineEmits<{
@@ -36,10 +37,11 @@ const emit = defineEmits<{
   addCountry: [country: string];
   removeCountry: [country: string];
   clearCountries: [];
+  aggregation: [mode: AggregationMode];
 }>();
 
 // Keys of every explanation panel. "Show explanations" opens all of them.
-const KEYS = [...DIMENSIONS.map((d) => `dim-${d}`), "min-score", "road", "new-only", "country-filter"];
+const KEYS = [...DIMENSIONS.map((d) => `dim-${d}`), "min-score", "road", "new-only", "country-filter", "aggregation"];
 const STORE_KEY = "paf.explanations";
 
 // localStorage may be blocked (private mode, policies); the panel then just forgets the choice.
@@ -324,6 +326,48 @@ function onPickCountry(ev: Event) {
           title="Country filter"
           :open="open.has('country-filter')"
           :explanation="CONTROL_EXPLANATION.countryFilter"
+          :action-heading="EXPLANATION_HEADINGS.switch"
+        />
+      </div>
+    </fieldset>
+
+    <fieldset class="group">
+      <legend class="label group__legend">Score aggregation</legend>
+      <div class="control">
+        <div class="control__row">
+          <div class="control__label">
+            <span class="label">MSI mode</span>
+            <InfoButton
+              id="aggregation"
+              title="Score aggregation"
+              :open="open.has('aggregation')"
+              @toggle="toggle('aggregation')"
+            />
+          </div>
+        </div>
+        <div class="chips" role="group" aria-label="MSI aggregation mode">
+          <button
+            type="button"
+            class="tm-chip"
+            :aria-pressed="aggregation === 'arithmetic'"
+            @click="emit('aggregation', 'arithmetic')"
+          >
+            Standard (Arithmetic)
+          </button>
+          <button
+            type="button"
+            class="tm-chip"
+            :aria-pressed="aggregation === 'geometric'"
+            @click="emit('aggregation', 'geometric')"
+          >
+            Strict (Geometric)
+          </button>
+        </div>
+        <InfoPanel
+          id="aggregation"
+          title="Score aggregation"
+          :open="open.has('aggregation')"
+          :explanation="CONTROL_EXPLANATION.aggregation"
           :action-heading="EXPLANATION_HEADINGS.switch"
         />
       </div>
