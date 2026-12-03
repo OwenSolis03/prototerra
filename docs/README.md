@@ -37,28 +37,20 @@ All six technical architecture blueprints are rendered with the **RETÍCULA Desi
 | :--- | :--- |
 | **[`pipeline.md`](pipeline.md)** | **End-to-End Pipeline Manual:** Input rasters, scales, coordinate transforms (AEQD 32 km), run stages, and Yuca HPC compute allocations. |
 | **[`CODEBASE_DOCUMENTATION.md`](CODEBASE_DOCUMENTATION.md)** | **Module-by-Module Technical Reference:** Detailed API documentation for Python modules in `scripts/pipeline/`. |
-| **[`implementation_plan.md`](implementation_plan.md)** | **V2 Architecture Plan:** Morphometric patch method, scale-invariant features, MSI formulation, and data contracts. |
 | **[`weights_justification.md`](weights_justification.md)** | **Mission Preset Weights Rationale:** Sensitivity analysis and physical justification for the 5 mission profiles. |
 
 ---
 
-## Slurm Tasks Specifications (Pre-Code Design)
+## Archived Pre-Code Plans & Operational Notes (`docs/archive/`)
 
-| Document | Task Name | Scope & Methodology |
-| :--- | :--- | :--- |
-| **[`plan_t4.md`](plan_t4.md)** | **Task T4: Targets & Clusters** | Ingestion of 16 curated exploration targets + k-means clustering for 60 representative terrain medoids. |
-| **[`plan_t5.md`](plan_t5.md)** | **Task T5: Earth Sweep** | Global scanning of Copernicus DEM GLO-90 to extract ~45,000 candidate bare-land patches. |
-| **[`plan_t6.md`](plan_t6.md)** | **Task T6: Earth Context Layers** | MODIS NDVI vegetation masking, MODIS LST thermal profiles, and accessibility vector calculations. |
-| **[`plan_t7_t8.md`](plan_t7_t8.md)** | **Tasks T7 & T8: Match & Export** | Multi-dimensional Gaussian RBF kernel scoring, 150 km spatial diversity enforcement, and packaging. |
-| **[`plan_t12_t15.md`](plan_t12_t15.md)** | **Tasks T12–T15: Specialized Layers** | Geologic unit harmonization, seasonal dust climatology, and cryospheric/ice stability indicators. |
-| **[`plan_t16_missing_data.md`](plan_t16_missing_data.md)**| **Task T16: Missing Data Policy** | Mathematical rules for handling missing coverage without introducing bias in the MSI score. |
-| **[`plan_mineralogy_context.md`](plan_mineralogy_context.md)**| **Task T18: Mineralogy & Composition Context** | Orbital mineral extraction from Kaguya MI (Moon), MGS TES (Mars), and NASA EMIT L3 (Earth) as un-scored contextual layers. |
+Historical design plans, early handoffs, and brainstorming documents are preserved in `docs/archive/` for provenance:
 
----
-
-## High-Performance Supercomputing Operations
-
-| Document | Description |
+| Document | Scope |
 | :--- | :--- |
-| **[`working_without_ssh.md`](working_without_ssh.md)** | Protocol for interacting with the **Yuca supercomputer (ACARUS)** via Open OnDemand web terminals when direct SSH connections are blocked by institutional firewalls. |
-| **[`handoff.md`](handoff.md)** | Continuity guide summarizing active cluster jobs, intermediate data locations, and verification checklists. |
+| **[`archive/implementation_plan.md`](archive/implementation_plan.md)** | Early architecture plan and data contracts. |
+| **[`archive/master_plan.md`](archive/master_plan.md)** | Initial project roadmap. |
+| **[`archive/plan_t4.md`](archive/plan_t4.md)** – **[`archive/plan_t7_t8.md`](archive/plan_t7_t8.md)** | Pre-code designs for Tasks T4–T8 (targets, Earth sweep, layers, match & export). |
+| **[`archive/plan_t12_t15.md`](archive/plan_t12_t15.md)** – **[`archive/plan_t18_website.md`](archive/plan_t18_website.md)** | Pre-code designs for T12–T18 (ice, dust, geology, missing-data policy, plain language, website). |
+| **[`archive/plan_mineralogy_context.md`](archive/plan_mineralogy_context.md)**, **[`archive/plan_mineral_dimension.md`](archive/plan_mineral_dimension.md)** | Orbital mineralogy context design (Kaguya MI, MGS TES, NASA EMIT L3). |
+| **[`archive/handoff.md`](archive/handoff.md)**, **[`archive/working_without_ssh.md`](archive/working_without_ssh.md)** | Cluster continuity notes and Open OnDemand workflow. |
+| **[`archive/ideas.md`](archive/ideas.md)**, **[`archive/gemini_prompt.md`](archive/gemini_prompt.md)** | Early ideation and prompt notes. |

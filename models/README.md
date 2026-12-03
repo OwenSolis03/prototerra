@@ -28,54 +28,60 @@ $$x = R \cdot k' \cos\phi \sin(\lambda - \lambda_0), \qquad y = R \cdot k' \big(
 
 ---
 
-### 2. Datum-Invariant, Peak-Robust Morphometric Feature Vector
+### 2. Datum-Invariant, Peak-Robust Multiscale Morphometric Feature Vector (v3)
 
-Because vertical datums differ across celestial bodies, raw mean elevation ($\bar{z}$) is stored for context only and **never matched across bodies**. To prevent isolated tall peaks or cliffs surrounded by flat terrain from dragging patch averages, PROTOTERRA matches on **robust in-patch estimators** ($\mathbf{x} \in \mathbb{R}^6$, computed alongside diagnostic means in `scripts/pipeline/features.py`):
+Because vertical datums differ across celestial bodies, raw mean elevation ($\bar{z}$) is stored for context only and **never matched across bodies**. To prevent isolated tall peaks or cliffs surrounded by flat terrain from dragging patch averages—and to capture directional landform fabric and multiscale roughness scaling—PROTOTERRA v3 matches on **8 robust in-patch estimators** ($\mathbf{x} \in \mathbb{R}^8$, computed alongside diagnostic means and multiscale TRI at 2 km / 8 km in `scripts/pipeline/features.py`):
 
-$$\mathbf{x} = \Big[s_{50},\ s_{90},\ \text{relief},\ HI,\ \text{MAD}_d,\ \text{TRI}_{50}\Big]$$
+$$\mathbf{x} = \Big[s_{50},\ s_{90},\ \text{relief},\ HI,\ A_{\nabla},\ \text{MAD}_d,\ \text{TRI}_{50},\ H\Big]$$
 
 - **$s_{50}$ (Median Slope) & $s_{90}$ (90th Percentile Slope):** Derived from 2nd-order central finite differences (in degrees). Pairing $s_{50}$ with $s_{90}$ separates mostly-flat terrain containing an isolated steep peak from uniformly sloped terrain:
   $$s_{ij} = \arctan\sqrt{\left(\frac{\partial z}{\partial x}\right)^2 + \left(\frac{\partial z}{\partial y}\right)^2}$$
 - **$\text{relief}$ (Robust Topographic Relief):** $P_{95}(z) - P_{5}(z)$ within the 32 km patch (robust to single-pixel DEM artifacts).
 - **$HI$ (Hypsometric Integral):** Dimensionless area-elevation distribution:
   $$HI = \frac{\bar{z} - z_{\min}}{z_{\max} - z_{\min}}$$
+- **$A_{\nabla}$ (Gradient Structure-Tensor Directional Anisotropy):** Eigenvalue coherence $(\lambda_1 - \lambda_2) / (\lambda_1 + \lambda_2) \in [0, 1]$ of the 2×2 patch gradient covariance tensor, separating isotropic cratered fields from oriented ridges, dunes, or fault scarps.
 - **$\text{MAD}_d$ (Huber-Detrended Robust Roughness):** $1.4826 \cdot \operatorname{MAD}(z - \hat{z})$ after subtracting a 2D planar trend $\hat{z} = ax + by + c$ fitted via Huber IRLS ($k = 1.345$), preventing isolated peaks from tilting the plane or inflating residuals quadratically.
-- **$\text{TRI}_{50}$ (Median Riley's Terrain Ruggedness Index):** Median over interior pixels of the 8-neighborhood Euclidean elevation difference:
+- **$\text{TRI}_{50}$ (Median Riley's Terrain Ruggedness Index):** Median over interior pixels of the 8-neighborhood Euclidean elevation difference at $500\text{ m}$ (with downsampled $\text{TRI}_{2\text{km}}$ and $\text{TRI}_{8\text{km}}$ computed alongside):
   $$\text{TRI}_{50} = \operatorname*{median}_{(i,j)} \sqrt{\sum_{k \in \mathcal{N}_8(i,j)} (z_k - z_{ij})^2}$$
+- **$H$ (Multiscale Hurst Exponent):** Ordinary least-squares slope of $\ln(\text{TRI}_\ell)$ versus $\ln(\ell)$ across $\ell \in \{500\text{ m}, 2\text{ km}, 8\text{ km}\}$ (clipped to $[0, 1]$), quantifying scale-dependent roughness persistence.
 
 ---
 
-### 3. Robust Earth-Unit Normalization & Gaussian RBF Kernels
+### 3. Regularized Mahalanobis & Gaussian RBF Kernels
 
 Heavy-tailed non-negative features (`relief_m`, `detrended_mad_m`, `tri_median_m`) are first log-transformed via $x' = \ln(1 + x)$. Every matching feature is then standardized into **Earth units** using the median and Median Absolute Deviation (MAD) fitted exclusively on bare Earth candidate patches (`scripts/pipeline/match.py`):
 
 $$z_k = \frac{x'_k - \operatorname{med}_E(x'_k)}{1.4826 \cdot \operatorname{MAD}_E(x'_k)}, \qquad \operatorname{MAD}_E(x'_k) = \operatorname{med}_E\!\left|x'_k - \operatorname{med}_E(x'_k)\right|$$
 
-For each physical dimension $d$, the distance $D_d(E, T)$ between an Earth patch $E$ and a planetary target $T$ is mapped to a continuous similarity score $S_d \in [0, 1]$ using a **Gaussian Radial Basis Function (RBF) kernel**:
+For correlated multi-feature terrain blocks (`topography` with $p = 5$ and `roughness` with $p = 3$), PROTOTERRA fits a Winsorized ($\pm 5\sigma$) and shrinkage-regularized covariance matrix $\Sigma_{\text{reg}} = (1 - \alpha)\Sigma_E + \alpha I$ ($\alpha = 0.05$) on bare Earth patches and computes the normalized Mahalanobis distance $D_d = \sqrt{\frac{1}{p}\Delta\mathbf{z}^\top \Sigma_{\text{reg}}^{-1}\Delta\mathbf{z}}$, preventing collinear features (e.g., slope and relief) from double-counting. Each physical dimension $d$ maps $D_d(E, T)$ to a continuous similarity score $S_d \in [0, 1]$ via a **Gaussian Radial Basis Function (RBF) kernel**:
 
 $$S_d(E, T) = \exp\!\left(-\frac{D_d(E, T)^2}{2\sigma_d^2}\right)$$
 
 #### The 7 Scored Physical Similarity Dimensions:
-1. **$S_{\text{topo}}$ (Topography):** RBF kernel ($\sigma = 1$) over the RMS Earth-unit distance across $\mathcal{T} = \{s_{50},\, s_{90},\, \text{relief},\, HI\}$: $D_{\text{topo}} = \sqrt{\frac{1}{4}\sum_{k \in \mathcal{T}} (z_k^E - z_k^T)^2}$.
-2. **$S_{\text{rough}}$ (Roughness):** RBF kernel ($\sigma = 1$) over the RMS Earth-unit distance across $\mathcal{R} = \{\text{MAD}_d,\, \text{TRI}_{50}\}$: $D_{\text{rough}} = \sqrt{\frac{1}{2}\sum_{k \in \mathcal{R}} (z_k^E - z_k^T)^2}$.
+1. **$S_{\text{topo}}$ (Topography):** Regularized Mahalanobis RBF ($\sigma = 1$) across $\mathcal{T} = \{s_{50},\, s_{90},\, \text{relief},\, HI,\, A_{\nabla}\}$.
+2. **$S_{\text{rough}}$ (Roughness):** Regularized Mahalanobis RBF ($\sigma = 1$) across $\mathcal{R} = \{\text{MAD}_d,\, \text{TRI}_{50},\, H\}$.
 3. **$S_{\text{env}}$ (Aridity / Bare Ground):** One-sided Gaussian penalty on Earth's annual maximum MODIS NDVI above $0.10$ ($\sigma = 0.10$): $S_{\text{env}} = \exp\!\big(-\max(0, \text{NDVI}_{\max} - 0.10)^2 / (2 \cdot 0.10^2)\big)$. Missing NDVI over permanent ice scores $1.0$.
 4. **$S_{\text{therm}}$ (Day–Night Thermal Contrast, Mars only):** RBF kernel ($\sigma = 0.15$) comparing within-planet percentile ranks of diurnal thermal contrast (Mars THEMIS day–night delta vs. Earth MODIS LST amplitude).
 5. **$S_{\text{geo}}$ (Regional Surface Materials):** Symmetric $8 \times 8$ categorical similarity matrix $M[c_T, c_E] \in [0, 1]$ bridging GLiM Earth lithologies with USGS Moon/Mars stratigraphic units.
 6. **$S_{\text{dust}}$ (Dust Process & Seasons, Mars only):** 3-component RBF comparing within-planet percentile ranks of dust level ($\sigma = 0.15$), seasonality ($\sigma = 0.15$), and circular local peak phase ($\sigma = 60^\circ$, hemisphere-aligned; phase term dropped within $15^\circ$ of the equator).
 7. **$S_{\text{ice}}$ (Cold Traps & Ice):** For the Moon (Diviner targets), 2-component RMS RBF over within-planet cold rank ($\sigma = 0.15$) and ice indicator ($\sigma = 0.50$). For Mars (targets with $I_T > 0$), 1-component RBF on ice indicator ($\sigma = 0.50$).
 
-*(Note: Logistical accessibility metrics, such as distance to roads and commercial airports, are computed as operational layers, not similarity dimensions; in the web app, an optional road-distance multiplier $1 - \lambda + \lambda e^{-d_{\text{road}}/100\text{ km}}$ with $\lambda \in [0, 0.3]$ can be toggled.)*
+*(Note: Logistical accessibility metrics, such as distance to roads and commercial airports, are computed as operational layers, not similarity dimensions; in the web app, an optional road-distance multiplier $1 - \lambda + \lambda e^{-d_{\text{road}}/100\text{ km}}$ with $\lambda \in [0, 0.3]$ and a country include/exclude filter can be toggled.)*
 
 ---
 
-### 4. Mission Similarity Index (MSI) & Missing-Data Policy
+### 4. Mission Similarity Index (MSI), Aggregation Modes & Missing-Data Policy
 
-The overall composite score is a **normalized weighted arithmetic mean** over the target's available dimensions $\mathcal{D}_T$:
+PROTOTERRA supports both **Standard (Weighted Arithmetic)** and **Strict (Non-Compensatory Weighted Geometric)** MSI aggregation over the target's available dimensions $\mathcal{D}_T$ (switchable in real time in the web app):
 
-$$\text{MSI}(E, T; \mathbf{w}) = \frac{\sum_{d \in \mathcal{D}_T} w_d \cdot \tilde{S}_d(E, T)}{\sum_{d \in \mathcal{D}_T} w_d}, \qquad \tilde{S}_d = \begin{cases} S_d & \text{if measured on Earth} \\ 0 & \text{otherwise (Case C)} \end{cases}$$
+$$\text{MSI}_{\text{arith}}(E, T; \mathbf{w}) = \frac{\sum_{d \in \mathcal{D}_T} w_d \cdot \tilde{S}_d}{\sum_{d \in \mathcal{D}_T} w_d}, \qquad \text{MSI}_{\text{geom}}(E, T; \mathbf{w}) = \exp\!\left(\frac{\sum_{d \in \mathcal{D}_T} w_d \ln \max(\tilde{S}_d, \varepsilon)}{\sum_{d \in \mathcal{D}_T} w_d}\right)$$
+
+where $\varepsilon = 10^{-3}$ and $\tilde{S}_d = S_d$ if measured on Earth or $0$ otherwise (Case C). Under geometric aggregation, a severe failure on any weighted dimension cannot be hidden by high scores on other dimensions.
 
 - **Case A (not applicable to body)** and **Case B (missing on target):** excluded from the denominator; if remaining weight coverage falls below $0.60$, the target is not ranked for that preset.
 - **Case C (available on target, missing on Earth):** scored as `0.0` so missing terrestrial sensor coverage never receives unearned credit.
+
+*(Stage-2 Coarse-to-Fine Refinement: `scripts/pipeline/refine.py` and `scripts/jobs/t9_refine.slurm` optionally re-evaluate Stage-1 Top-30 candidates at finer rover-relevant resolution, e.g. $8\text{ km}$ at $120\text{ m/px}$ or $2\text{ km}$ at $30\text{ m/px}$ with Copernicus GLO-30.)*
 
 ---
 

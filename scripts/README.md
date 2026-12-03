@@ -9,32 +9,37 @@ This directory contains the computational heart of **PROTOTERRA**. Engineered to
 ```text
 scripts/
 ├── pipeline/                     # Core Python geoprocessing and matching package
+│   ├── config.py                # Shared constants, scales, and v3 feature lists
 │   ├── geo.py                   # Local AEQD projections, coordinate transforms, geodesy
-│   ├── features.py              # Morphometric feature extraction (relief, slopes, TRI)
-│   ├── sweeps.py                # Grid generation and raster tiling engines
-│   ├── earth_layers.py          # MODIS NDVI masking, LST processing, accessibility
-│   ├── match.py                 # Multi-dimensional RBF distance & MSI ranking engine
-│   ├── export.py                # Schema validation & JSON universe serialization
-│   ├── targets.py               # 16 curated targets ingestion + 60 k-means clusters
-│   ├── geology.py               # USGS/GLiM stratigraphic unit harmonizer
-│   ├── minerals.py              # Orbital mineralogy context (Kaguya MI, TES, EMIT)
-│   ├── dust.py                  # Aerosol Optical Depth (AOD) dust climatology
-│   └── ice.py                   # Lunar PSR & Martian cryospheric stability markers
+│   ├── features.py              # Peak-robust geomorphometry, anisotropy, multiscale TRI & Hurst
+│   ├── planet_features.py       # T3: Moon (LOLA) & Mars (MOLA) global patch sweeps
+│   ├── targets.py               # T4: 16 curated targets + 60 k-means cluster medoids
+│   ├── earth_features.py        # T5: Bare-land Earth Copernicus GLO-90 patch sweep
+│   ├── earth_layers.py          # T6: MODIS NDVI masking, LST amplitude, roads & airports
+│   ├── match.py                 # T7: Regularized Mahalanobis RBF & MSI ranking engine
+│   ├── export.py                # T8: Schema validation & JSON universe serialization
+│   ├── refine.py                # T9: Stage-2 coarse-to-fine rover-scale refinement
+│   ├── ice.py                   # T12: Lunar PSR & Martian cryospheric stability markers
+│   ├── dust.py                  # T13: Aerosol Optical Depth (AOD) dust climatology
+│   ├── geology.py               # T14: USGS/GLiM stratigraphic unit harmonizer
+│   ├── geology_rules.py         # 8x8 cross-planet lithology compatibility matrix
+│   ├── minerals.py              # T18: Orbital mineralogy context (Kaguya MI, TES, EMIT)
+│   └── mineral.py               # Ferric/silicate mineral decision & EMIT sampling utilities
 ├── jobs/                         # Slurm batch submission scripts (.slurm) for Yuca HPC
-│   ├── t1_download_rasters.slurm
 │   ├── t3_planet_features.slurm
-│   ├── t4_targets_clusters.slurm
-│   ├── t5_earth_sweep.slurm
+│   ├── t4_targets.slurm
+│   ├── t5_prepare.slurm / t5_earth_features.slurm / t5_merge.slurm / t5_submit.sh
 │   ├── t6_earth_layers.slurm
-│   ├── t7_matching.slurm
-│   ├── t8_export_universe.slurm
-│   └── t18_minerals.slurm
-├── tools/                        # Diagnostic, verification, and inspection utilities
-│   ├── verify_datasets.py       # Checksum and coordinate bounding box integrity checker
-│   ├── inspect_cluster_hpc.py   # Telemetry reader for intermediate memory-mapped arrays
-│   ├── download_copernicus.py   # Multi-threaded tile downloader for GLO-90 DEM
-│   └── sensitivity_analysis.py  # Weights perturbation and rank-stability test suite
-└── legacy_v1/                    # Initial hackathon prototype (kept for provenance, non-functional)
+│   ├── t7_match.slurm
+│   ├── t9_refine.slurm
+│   ├── t12_ice.slurm / t13_dust.slurm / t14_geology.slurm / t18_minerals.slurm
+│   └── download_*.slurm
+└── tools/                        # Validation, sensitivity, AHP, ablation & download utilities
+    ├── ablation_study.py        # v1 -> v2 -> v3 ranking & slope-bias ablation
+    ├── ahp_weights.py           # Analytic Hierarchy Process consistency ratios (CR < 0.10)
+    ├── known_analog_recall.py   # Unforced recall (Hit@k, MRR) of 12 published analog regions
+    ├── weight_sensitivity.py    # Full-Earth & exported weight perturbation analysis
+    └── download_*.py            # Dataset download helpers (AOD, Earthdata, EMIT)
 ```
 
 ---
@@ -100,6 +105,6 @@ python -m pipeline.export --verify
 To verify the pipeline logic on a local development machine without downloading the 80 GB raster dataset, run the automated synthetic test suite:
 
 ```bash
-# Run 119 unit tests with synthetic numpy rasters
-pytest tests/
+# Run 126 unit tests with synthetic numpy rasters
+pytest -q tests
 ```

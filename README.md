@@ -101,7 +101,7 @@ Astronaut training and aerospace hardware trials have historically relied on a h
 | Traditional Analog Studies | The PROTOTERRA Standard | Why It Matters for NASA & Space Agility |
 | :--- | :--- | :--- |
 | **Pre-selected locations:** Starts with known sites (Atacama, Devon Island) and evaluates them. | **Global systematic sweep:** Evaluates every bare-ground 32 km patch on Earth (~45,000 candidates). | Discovers previously unconsidered, accessible candidate sites worldwide. |
-| **Subjective visual inspection:** "It looks like the Martian red desert." | **Quantitative morphometry:** 6 scale-invariant physical features extracted identically on all bodies. | Scientifically auditable, reproducible, and mathematically grounded. |
+| **Subjective visual inspection:** "It looks like the Martian red desert." | **Quantitative multiscale morphometry:** 8 peak-robust, scale-invariant physical features (incl. anisotropy & Hurst scaling) extracted identically on all bodies. | Scientifically auditable, reproducible, and mathematically grounded. |
 | **Static one-size-fits-all score:** Single static ranking. | **Dynamic Mission Similarity Index (MSI):** Re-weights dimensions according to engineering test goals. | Optimizes site selection specifically for Rover Mobility, Habitat Construction, or Thermal testing. |
 | **Analogy limitations treated as footnotes.** | **"Where the Analogy Breaks" as a primary result:** Explicitly flags deviations >1.5σ and immutable planetary physics. | Prevents dangerous engineering false-positives (accounting for 1/6th g, vacuum, and radiation). |
 | **No logistical grounding.** | **Logistics-aware scoring:** Distance to nearest road and airport calculated from global vector networks. | Empowers cost-effective field expeditions close to academic hubs. |
@@ -263,21 +263,23 @@ Elevation datums on the Moon and Mars are fundamentally different from Earth's g
 - **Patch Grid:** 64 × 64 pixels at 500 meters per pixel (32.0 × 32.0 km footprint).
 - **Invariance:** Geodesic distances, true slopes, and surface curvatures are preserved uniformly regardless of planetary latitude or body curvature.
 
-### 2. Datum-Invariant, Peak-Robust Morphometric Feature Vector
-From each 64 × 64 patch, a deterministic vector of 6 robust matching metrics is computed (`scripts/pipeline/features.py`, alongside diagnostic means; raw mean elevation is stored for context only and never matched across bodies):
+### 2. Datum-Invariant, Peak-Robust Multiscale Morphometric Feature Vector (v3)
+From each 64 × 64 patch, a deterministic vector of 8 robust matching metrics is computed (`scripts/pipeline/features.py`, alongside diagnostic means and multiscale TRI; raw mean elevation is stored for context only and never matched across bodies):
 - **Relief ($\Delta h$):** Robust vertical relief $P_{95}(h) - P_{5}(h)$ within the 32 km window.
 - **Median Slope ($p_{50,\theta}$) & 90th Percentile Slope ($p_{90,\theta}$):** Calculated using 2nd-order central differences in degrees; pairing median and $P_{90}$ prevents isolated steep peaks from masquerading as uniformly sloped terrain.
-- **Median Terrain Ruggedness Index ($\text{TRI}_{50}$):** Median over interior pixels of Riley's $\sqrt{\sum_{k \in \mathcal{N}_8} (h_k - h_{ij})^2}$ across the 8 adjacent pixels.
+- **Directional Anisotropy ($A_\nabla$):** Structure-tensor eigenvalue coherence $(\lambda_1 - \lambda_2)/(\lambda_1 + \lambda_2) \in [0, 1]$, distinguishing oriented ridges/dunes from isotropic cratered plains.
+- **Median Terrain Ruggedness Index ($\text{TRI}_{50}$):** Median over interior pixels of Riley's $\sqrt{\sum_{k \in \mathcal{N}_8} (h_k - h_{ij})^2}$ across the 8 adjacent pixels (plus $\text{TRI}_{2\text{km}}$ and $\text{TRI}_{8\text{km}}$).
 - **Huber-Detrended Robust Roughness ($\text{MAD}_{\text{detrend}}$):** $1.4826 \cdot \operatorname{MAD}(h - \hat{h})$ after subtracting a Huber IRLS 2D planar trend so isolated peaks do not tilt the reference plane.
 - **Hypsometric Integral ($HI$):** Normalized area-elevation distribution:
   $$HI = \frac{\bar{h} - h_{\min}}{h_{\max} - h_{\min}}$$
+- **Hurst Exponent ($H$):** Log-log slope of $\text{TRI}_\ell$ across $\ell \in \{500\text{ m}, 2\text{ km}, 8\text{ km}\}$, quantifying multiscale roughness persistence.
 
-### 3. Explainable Mission Similarity Index (MSI) via RBF Kernels
-Rather than opaque "black-box" neural scores, heavy-tailed features (`relief_m`, `detrended_mad_m`, `tri_median_m`) are transformed with $\ln(1+x)$ and all 6 morphometric features are standardized into **Earth units** via robust z-scores ($z_k = (x'_k - \operatorname{med}_E) / (1.4826 \cdot \operatorname{MAD}_E)$). Each physical dimension $d$ produces a similarity score $S_d \in [0, 1]$ via a Gaussian Radial Basis Function (RBF) kernel (using RMS z-distance for `topography` and `roughness`, one-sided NDVI penalty for `environment`, within-planet percentile ranks for `thermal`, `dust`, and `ice`, and an 8-class matrix for `geology`):
+### 3. Explainable Mission Similarity Index (MSI) via Regularized Mahalanobis RBF
+Rather than opaque "black-box" neural scores, heavy-tailed features (`relief_m`, `detrended_mad_m`, `tri_median_m`) are transformed with $\ln(1+x)$ and all 8 morphometric features are standardized into **Earth units** via robust z-scores ($z_k = (x'_k - \operatorname{med}_E) / (1.4826 \cdot \operatorname{MAD}_E)$). Each physical dimension $d$ produces a similarity score $S_d \in [0, 1]$ via a Gaussian Radial Basis Function (RBF) kernel—using Winsorized ($\pm 5\sigma$) shrinkage-regularized ($\alpha = 0.05$) **Mahalanobis distance** for `topography` (5 features) and `roughness` (3 features), one-sided NDVI penalty for `environment`, within-planet percentile ranks for `thermal`, `dust`, and `ice`, and an 8-class matrix for `geology`:
 $$S_d(E, T) = \exp\left( -\frac{D_d(E, T)^2}{2\sigma_d^2} \right)$$
 
-The composite **Mission Similarity Index (MSI)** is the normalized weighted arithmetic mean over the target's available dimensions $\mathcal{D}_T$ (with missing Earth measurements scored as `0.0` under Case C):
-$$\text{MSI} = \frac{\sum_{d \in \mathcal{D}_T} w_d \cdot \tilde{S}_d}{\sum_{d \in \mathcal{D}_T} w_d}$$
+The composite **Mission Similarity Index (MSI)** supports both **Standard (weighted arithmetic)** and **Strict (non-compensatory weighted geometric)** aggregation over the target's available dimensions $\mathcal{D}_T$ (with missing Earth measurements scored as `0.0` under Case C), plus real-time country filtering and road-accessibility trade-offs in the web explorer:
+$$\text{MSI}_{\text{arith}} = \frac{\sum_{d \in \mathcal{D}_T} w_d \cdot \tilde{S}_d}{\sum_{d \in \mathcal{D}_T} w_d}, \qquad \text{MSI}_{\text{geom}} = \exp\!\left(\frac{\sum_{d \in \mathcal{D}_T} w_d \ln \max(\tilde{S}_d, 10^{-3})}{\sum_{d \in \mathcal{D}_T} w_d}\right)$$
 
 ### 4. Mission Presets
 Engineers can instantly tailor site rankings for specific operational testing goals (calibrated in `scripts/pipeline/match.py`):
