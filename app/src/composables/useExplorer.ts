@@ -10,6 +10,7 @@ import {
   fmtLon,
   pct,
   rankTargets,
+  type AggregationMode,
   type CountryFilter,
   type CountryFilterMode,
   type RankedTarget,
@@ -37,6 +38,7 @@ export function useExplorer(universe: ComputedRef<Universe | null>) {
   const newOnly = ref(false);
   const countryMode = ref<CountryFilterMode>("exclude");
   const selectedCountries = ref<string[]>([]);
+  const aggregation = ref<AggregationMode>("arithmetic");
   const targetId = ref<string | null>(null);
   const analogIndex = ref(0);
 
@@ -83,6 +85,7 @@ export function useExplorer(universe: ComputedRef<Universe | null>) {
       earthMissing.value,
       minCoverage.value,
       countryFilter.value,
+      aggregation.value,
     ),
   );
   const ranked = computed(() => ranking.value.ranked);
@@ -178,6 +181,11 @@ export function useExplorer(universe: ComputedRef<Universe | null>) {
     analogIndex.value = 0;
   }
 
+  function setAggregation(mode: AggregationMode) {
+    aggregation.value = mode;
+    analogIndex.value = 0;
+  }
+
   return {
     body,
     presetId,
@@ -189,6 +197,7 @@ export function useExplorer(universe: ComputedRef<Universe | null>) {
     selectedCountries,
     allCountries,
     countryFilter,
+    aggregation,
     targetId,
     analogIndex,
     bodyTargets,
@@ -209,5 +218,6 @@ export function useExplorer(universe: ComputedRef<Universe | null>) {
     addCountry,
     removeCountry,
     clearCountries,
+    setAggregation,
   };
 }

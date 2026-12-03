@@ -76,6 +76,7 @@ export const CONTROL_EXPLANATION: {
   road: Explanation;
   newOnly: Explanation;
   countryFilter: Explanation;
+  aggregation: Explanation;
   weightsShare: string;
 } = {
   weightsShare:
@@ -107,6 +108,14 @@ export const CONTROL_EXPLANATION: {
     slider:
       "In Exclude mode, selected countries are hidden from the ranking, map and overview table. In Only include mode, only candidates inside the selected countries are shown.",
     why: "Space agencies, universities and field teams face geopolitical, permitting and travel constraints. Filtering by country surfaces the best scientifically valid analogs that a team can actually reach.",
+  },
+  aggregation: {
+    what: "How the per-dimension scores are combined into the composite MSI.",
+    measure:
+      "Standard (Arithmetic) computes the weighted average sum(w·S)/sum(w). Strict (Geometric) computes the weighted geometric mean exp(sum(w·ln(max(S, 0.001)))/sum(w)).",
+    slider:
+      "Switch to Strict (Geometric) to prevent a high score in one dimension from masking a severe mismatch (near 0) in another weighted dimension.",
+    why: "Arithmetic means are compensatory: incompatible rock (S_geo = 0) can still rank high if slopes match. Geometric aggregation enforces balanced multi-criteria similarity.",
   },
 };
 

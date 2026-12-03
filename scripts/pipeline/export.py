@@ -509,7 +509,7 @@ def build_universe_dict(
                     zt_val = d - n
             tv = TargetVec(
                 body=str(body),
-                z_t=np.zeros(6, dtype=np.float64),
+                z_t=np.zeros(len(MATCH_FEATURES), dtype=np.float64),
                 zt_t=float(zt_val) if zt_val is not None else float("nan"),
                 lat=float(_finite_float(t_row.get("lat")) or 0.0),
                 geo_class=_clean_str(t_row.get("geo_class")),

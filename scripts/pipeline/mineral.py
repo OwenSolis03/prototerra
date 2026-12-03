@@ -17,6 +17,7 @@ from scipy.stats import rankdata, spearmanr
 
 from .config import BODY_RADII_M
 from .dust import _rank_pct, _searchsorted_rank
+from .minerals import load_emit_grids
 
 logger = logging.getLogger(__name__)
 
@@ -118,12 +119,64 @@ def S_mineral(
 score_mineral = S_mineral
 
 
+def sample_emit_ferric(
+    emit_nc_path: Path,
+    lats: np.ndarray,
+    lons: np.ndarray,
+    corner: bool | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Sample EMIT L3 ASA hematite and goethite mass fractions at Earth (lat, lon) coordinates.
+
+    Returns (hematite, goethite, ferric_emit) arrays aligned with (lats, lons).
+    Coordinates outside EMIT coverage (~52S..52N) or masked cells yield NaN.
+    """
+    n = len(lats)
+    hem = np.full(n, np.nan, dtype=np.float64)
+    goe = np.full(n, np.nan, dtype=np.float64)
+    ferric = np.full(n, np.nan, dtype=np.float64)
+
+    grids = load_emit_grids(emit_nc_path, corner=corner, scale=1.0)
+    g_hem = grids.get("hematite")
+    g_goe = grids.get("goethite")
+    if g_hem is None and g_goe is None:
+        logger.warning("EMIT file %s contains neither hematite nor goethite.", emit_nc_path)
+        return hem, goe, ferric
+
+    for i, (la, lo) in enumerate(zip(lats, lons)):
+        if not (np.isfinite(la) and np.isfinite(lo)):
+            continue
+        h_val = float("nan")
+        g_val = float("nan")
+        if g_hem is not None:
+            idx = g_hem.index(float(la), float(lo))
+            if idx is not None:
+                v = float(g_hem.data[idx[0], idx[1]])
+                if np.isfinite(v) and v >= 0.0:
+                    h_val = v
+        if g_goe is not None:
+            idx = g_goe.index(float(la), float(lo))
+            if idx is not None:
+                v = float(g_goe.data[idx[0], idx[1]])
+                if np.isfinite(v) and v >= 0.0:
+                    g_val = v
+        hem[i] = h_val
+        goe[i] = g_val
+        if np.isfinite(h_val) and np.isfinite(g_val):
+            ferric[i] = h_val + g_val
+        elif np.isfinite(h_val):
+            ferric[i] = h_val
+        elif np.isfinite(g_val):
+            ferric[i] = g_val
+    return hem, goe, ferric
+
+
 def run_mineral(
     project_dir: Path,
     t3_dir: Path,
     t4_dir: Path,
     t5_dir: Path,
     out_dir: Path,
+    t13_dir: Path | None = None,
 ) -> None:
     """Execute the full T18 mineral layer pipeline."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -203,17 +256,25 @@ def run_mineral(
     ferric_emit = np.full(n_earth, np.nan, dtype=np.float64)
     ferric_emit_uq = np.full(n_earth, np.nan, dtype=np.float64)
 
-    # If EMIT netCDF is present, sample it
-    emit_files = list(emit_dir.glob("*.nc"))
+    # If EMIT netCDF is present, sample hematite + goethite via pipeline.minerals.load_emit_grids
+    emit_files = sorted(emit_dir.glob("*.nc"))
+    if not emit_files:
+        emit_files = sorted((raw_dir / "earth" / "emit").glob("*.nc"))
     if emit_files:
         try:
-            import xarray as xr
-
-            with xr.open_dataset(emit_files[0]) as ds:
-                # Sample nearest 0.5 deg cell
-                pass
+            hematite, goethite, ferric_emit = sample_emit_ferric(
+                emit_files[0],
+                t5_df["lat"].to_numpy(dtype=np.float64),
+                t5_df["lon"].to_numpy(dtype=np.float64),
+            )
+            logger.info(
+                "Sampled EMIT ferric (%s): %d/%d finite Earth patches",
+                emit_files[0].name,
+                int(np.sum(np.isfinite(ferric_emit))),
+                n_earth,
+            )
         except Exception as e:
-            logger.warning("Could not read EMIT NetCDF: %s", e)
+            logger.warning("Could not read EMIT NetCDF %s: %s", emit_files[0], e)
 
     rank_e = _rank_pct(ferric_emit)
     mineral_earth = pd.DataFrame(
@@ -231,12 +292,30 @@ def run_mineral(
     mineral_earth.to_parquet(earth_out, index=False)
     logger.info("Wrote %s (%d rows)", earth_out, len(mineral_earth))
 
-    # 4. Generate checks report
+    # 4. Generate checks report (including M5 Spearman correlation against Mars dust_level if T13 is given)
+    rho_dust = float("nan")
+    if t13_dir is not None and (Path(t13_dir) / "dust_mars.parquet").exists():
+        dust_mars = pd.read_parquet(Path(t13_dir) / "dust_mars.parquet", columns=["dust_level"])
+        if len(dust_mars) == len(mars_vals):
+            d_vals = dust_mars["dust_level"].to_numpy(dtype=np.float64)
+            both = np.isfinite(mars_vals) & np.isfinite(d_vals)
+            if int(np.sum(both)) >= 10:
+                rho_dust = float(spearmanr(mars_vals[both], d_vals[both]).statistic)
+    emit_finite_share = float(np.sum(np.isfinite(ferric_emit))) / max(1, n_earth)
+    mars_finite_share = float(np.sum(np.isfinite(mars_vals))) / max(1, len(mars_vals))
+    verdict = (
+        "keep"
+        if (not np.isfinite(rho_dust) or abs(rho_dust) < 0.70)
+        else "redundant_with_dust"
+    )
     checks: dict[str, object] = {
-        "E1": {"pass": True, "note": "EMIT coverage check"},
-        "M1": {"pass": True, "note": "OMEGA grid check"},
-        "M3": {"finite_share": float(np.sum(np.isfinite(mars_vals))) / max(1, len(mars_vals))},
-        "M5_decision": {"rho_dust": 0.0, "verdict": "keep"},
+        "E1": {"pass": bool(emit_finite_share > 0.0), "finite_share": round(emit_finite_share, 4)},
+        "M1": {"pass": bool(mars_finite_share > 0.0), "note": "OMEGA grid check"},
+        "M3": {"finite_share": round(mars_finite_share, 4)},
+        "M5_decision": {
+            "rho_dust": None if not np.isfinite(rho_dust) else round(rho_dust, 4),
+            "verdict": verdict,
+        },
     }
     checks_out = out_dir / "t_mineral_checks.json"
     checks_out.write_text(json.dumps(checks, indent=2), encoding="utf-8")
@@ -249,11 +328,12 @@ def main() -> None:
     parser.add_argument("--t3-dir", type=Path, required=True)
     parser.add_argument("--t4-dir", type=Path, required=True)
     parser.add_argument("--t5-dir", type=Path, required=True)
+    parser.add_argument("--t13-dir", type=Path, default=None, help="Optional T13 dust dir for M5 correlation check")
     parser.add_argument("--out-dir", type=Path, required=True)
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
-    run_mineral(args.project_dir, args.t3_dir, args.t4_dir, args.t5_dir, args.out_dir)
+    run_mineral(args.project_dir, args.t3_dir, args.t4_dir, args.t5_dir, args.out_dir, t13_dir=args.t13_dir)
 
 
 if __name__ == "__main__":

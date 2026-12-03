@@ -11,8 +11,14 @@ export const DIMENSION_BODIES: Record<Dimension, Body[]> = {
   ice: ["Moon", "Mars"],
 };
 
+export type AggregationMode = "arithmetic" | "geometric";
+
+const MSI_GEOM_EPS = 1e-3;
+
 /**
- * MSI = sum(w * S) / sum(w) over the applicable non-missing dimensions (0-1).
+ * MSI over the applicable non-missing dimensions (0-1).
+ * - "arithmetic": weighted arithmetic mean sum(w * S) / sum(w).
+ * - "geometric": non-compensatory weighted geometric mean exp(sum(w * ln(max(S, eps))) / sum(w)).
  * When targetDims is provided, Case C applies: dimensions in targetDims with
  * null Earth sub-score receive earthMissing (default 0).
  */
@@ -21,8 +27,10 @@ export function msi(
   w: Weights,
   targetDims?: Set<Dimension> | Dimension[],
   earthMissing = 0,
+  aggregation: AggregationMode = "arithmetic",
 ): number {
   const tSet = targetDims ? (targetDims instanceof Set ? targetDims : new Set(targetDims)) : undefined;
+  const useGeom = aggregation === "geometric";
   let num = 0;
   let den = 0;
   for (const d of DIMENSIONS) {
@@ -31,15 +39,16 @@ export function msi(
     const s = a.sub_scores[d];
     if (tSet === undefined) {
       if (s == null) continue;
-      num += w[d] * s;
+      num += w[d] * (useGeom ? Math.log(Math.max(s, MSI_GEOM_EPS)) : s);
       den += w[d];
     } else {
       const val = s != null ? s : earthMissing;
-      num += w[d] * val;
+      num += w[d] * (useGeom ? Math.log(Math.max(val, MSI_GEOM_EPS)) : val);
       den += w[d];
     }
   }
-  return den > 0 ? num / den : 0;
+  if (den <= 0) return 0;
+  return useGeom ? Math.exp(num / den) : num / den;
 }
 
 /** Logistics-adjusted MSI: MSI * (1 - λ + λ * exp(-road_km / 100)), λ in [0, 0.3]. */
@@ -49,8 +58,9 @@ export function msiLog(
   lambda: number,
   targetDims?: Set<Dimension> | Dimension[],
   earthMissing = 0,
+  aggregation: AggregationMode = "arithmetic",
 ): number {
-  const base = msi(a, w, targetDims, earthMissing);
+  const base = msi(a, w, targetDims, earthMissing, aggregation);
   const road = a.logistics?.dist_road_km;
   if (lambda <= 0 || road == null) return base;
   return base * (1 - lambda + lambda * Math.exp(-road / 100));
@@ -110,6 +120,7 @@ export function rankTargets(
   earthMissing = 0,
   minPresetCoverage = 0.6,
   countryFilter?: CountryFilter,
+  aggregation: AggregationMode = "arithmetic",
 ): RankingResult {
   const ranked: RankedTarget[] = [];
   const unranked: UnrankedTarget[] = [];
@@ -143,7 +154,7 @@ export function rankTargets(
       .filter((analog) => matchesCountryFilter(analog.country, countryFilter))
       .map((analog) => ({
         analog,
-        score: msiLog(analog, w, lambda, tdims, earthMissing),
+        score: msiLog(analog, w, lambda, tdims, earthMissing, aggregation),
       }))
       .sort((x, y) => y.score - x.score);
 
