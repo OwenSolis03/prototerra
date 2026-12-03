@@ -80,19 +80,36 @@ def run(universe: dict, draws: int, seed: int) -> list[dict]:
             if w0.sum() <= 0:
                 continue
             base = S @ (w0 / w0.sum())
+            base_order = np.argsort(-base)
+            base_top5 = set(base_order[:5].tolist())
+            base_top10 = set(base_order[:10].tolist())
+            best = int(base_order[0])
+            n_pts = len(base)
+            r_base = np.empty(n_pts, dtype=np.float64)
+            r_base[base_order] = np.arange(n_pts, dtype=np.float64)
+            r_base_c = r_base - r_base.mean()
+            r_base_norm = float(np.linalg.norm(r_base_c))
+            r_other = np.empty(n_pts, dtype=np.float64)
+            ranks_seq = np.arange(n_pts, dtype=np.float64)
+            ranks_mean = 0.5 * (n_pts - 1)
+
             for _ in range(draws):
                 nz = w0 > 0
                 w_near = np.where(nz, w0 * np.exp(0.4 * rng.standard_normal(len(dims))), 0.0)
                 w_rand = rng.dirichlet(np.ones(len(dims)))
                 for name, w in (("near", w_near), ("random", w_rand)):
                     other = S @ (w / w.sum())
+                    ord_o = np.argsort(-other)
                     a_ = acc[name]
-                    a_["t5"].append(top_overlap(base, other, 5))
-                    a_["t10"].append(top_overlap(base, other, 10))
-                    a_["rho"].append(spearman(base, other))
-                    best = int(np.argmax(base))
-                    a_["top1_in_top3"].append(float(best in np.argsort(-other, kind="mergesort")[:3]))
+                    a_["t5"].append(len(base_top5.intersection(ord_o[:5].tolist())) / 5.0)
+                    a_["t10"].append(len(base_top10.intersection(ord_o[:10].tolist())) / 10.0)
+                    a_["top1_in_top3"].append(float(best in ord_o[:3]))
+                    r_other[ord_o] = ranks_seq
+                    ro_c = r_other - ranks_mean
+                    denom = r_base_norm * float(np.linalg.norm(ro_c))
+                    a_["rho"].append(float(np.dot(r_base_c, ro_c) / denom) if denom > 0 else float("nan"))
         if n_targets:
+            print(f"[sensitivity] preset={pkey} targets={n_targets} done", flush=True)
             rows.append({
                 "preset": pkey, "label": preset["label"], "targets": n_targets, "weights": base_w,
                 **{f"{n}_{m}": float(np.nanmean(v)) for n, d in acc.items() for m, v in d.items()},
@@ -184,19 +201,36 @@ def run_full_earth(
                 continue
             n_targets += 1
             base = S @ (w0 / w0.sum())
+            base_order = np.argsort(-base)
+            base_top5 = set(base_order[:5].tolist())
+            base_top10 = set(base_order[:10].tolist())
+            best = int(base_order[0])
+            n_pts = len(base)
+            r_base = np.empty(n_pts, dtype=np.float64)
+            r_base[base_order] = np.arange(n_pts, dtype=np.float64)
+            r_base_c = r_base - r_base.mean()
+            r_base_norm = float(np.linalg.norm(r_base_c))
+            r_other = np.empty(n_pts, dtype=np.float64)
+            ranks_seq = np.arange(n_pts, dtype=np.float64)
+            ranks_mean = 0.5 * (n_pts - 1)
+
             for _ in range(draws):
                 nz = w0 > 0
                 w_near = np.where(nz, w0 * np.exp(0.4 * rng.standard_normal(len(dims))), 0.0)
                 w_rand = rng.dirichlet(np.ones(len(dims)))
                 for name, w in (("near", w_near), ("random", w_rand)):
                     other = S @ (w / w.sum())
+                    ord_o = np.argsort(-other)
                     a_ = acc[name]
-                    a_["t5"].append(top_overlap(base, other, 5))
-                    a_["t10"].append(top_overlap(base, other, 10))
-                    a_["rho"].append(spearman(base, other))
-                    best = int(np.argmax(base))
-                    a_["top1_in_top3"].append(float(best in np.argsort(-other, kind="mergesort")[:3]))
+                    a_["t5"].append(len(base_top5.intersection(ord_o[:5].tolist())) / 5.0)
+                    a_["t10"].append(len(base_top10.intersection(ord_o[:10].tolist())) / 10.0)
+                    a_["top1_in_top3"].append(float(best in ord_o[:3]))
+                    r_other[ord_o] = ranks_seq
+                    ro_c = r_other - ranks_mean
+                    denom = r_base_norm * float(np.linalg.norm(ro_c))
+                    a_["rho"].append(float(np.dot(r_base_c, ro_c) / denom) if denom > 0 else float("nan"))
         if n_targets:
+            print(f"[sensitivity] preset={pkey} targets={n_targets} done", flush=True)
             rows.append({
                 "preset": pkey, "label": preset["label"], "targets": n_targets, "weights": base_w,
                 **{f"{n}_{m}": float(np.nanmean(v)) for n, d in acc.items() for m, v in d.items()},
