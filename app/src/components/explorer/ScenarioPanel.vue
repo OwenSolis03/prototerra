@@ -40,41 +40,15 @@ const emit = defineEmits<{
   aggregation: [mode: AggregationMode];
 }>();
 
-// Keys of every explanation panel. "Show explanations" opens all of them.
-const KEYS = [...DIMENSIONS.map((d) => `dim-${d}`), "min-score", "road", "new-only", "country-filter", "aggregation"];
-const STORE_KEY = "paf.explanations";
-
-// localStorage may be blocked (private mode, policies); the panel then just forgets the choice.
-function readStored(): boolean {
-  try {
-    return localStorage.getItem(STORE_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-function writeStored(on: boolean) {
-  try {
-    localStorage.setItem(STORE_KEY, on ? "1" : "0");
-  } catch {
-    // storage unavailable: nothing to remember
-  }
-}
-
-const open = ref<Set<string>>(readStored() ? new Set(KEYS) : new Set());
-const allOpen = computed(() => KEYS.every((k) => open.value.has(k)));
+// At most one floating explanation dialog is open at a time (never expands page layout).
+const activeInfo = ref<string | null>(null);
 
 function toggle(key: string) {
-  const next = new Set(open.value);
-  if (next.has(key)) next.delete(key);
-  else next.add(key);
-  open.value = next;
+  activeInfo.value = activeInfo.value === key ? null : key;
 }
 
-function toggleAll() {
-  // Decide the next state first: reading the computed after the assignment would see the new state.
-  const openAll = !allOpen.value;
-  open.value = openAll ? new Set(KEYS) : new Set();
-  writeStored(openAll);
+function closeInfo() {
+  activeInfo.value = null;
 }
 
 const activeDims = computed(() => DIMENSIONS.filter((d) => props.available.has(d)));
@@ -104,19 +78,6 @@ function onPickCountry(ev: Event) {
   <aside class="scenario" aria-label="Scenario">
     <div class="scenario__head">
       <h3 class="headline">Scenario</h3>
-      <button
-        type="button"
-        class="switch tm-focusable"
-        role="switch"
-        :aria-checked="allOpen"
-        aria-label="Show all explanations in this panel"
-        @click="toggleAll"
-      >
-        <span class="switch__track" :class="{ 'is-on': allOpen }" aria-hidden="true">
-          <span class="switch__thumb" />
-        </span>
-        <span class="label" aria-hidden="true">Show explanations</span>
-      </button>
     </div>
 
     <fieldset class="group">
@@ -150,7 +111,7 @@ function onPickCountry(ev: Event) {
               {{ DIM_LABEL[d].label }}
               <span class="control__hint">· {{ DIM_LABEL[d].hint }}</span>
             </label>
-            <InfoButton :id="`dim-${d}`" :title="DIM_LABEL[d].label" :open="open.has(`dim-${d}`)" @toggle="toggle(`dim-${d}`)" />
+            <InfoButton :id="`dim-${d}`" :title="DIM_LABEL[d].label" :open="activeInfo === `dim-${d}`" @toggle="toggle(`dim-${d}`)" />
           </div>
           <output :for="`w-${d}`" class="label num">{{ share(d) }}</output>
         </div>
@@ -167,8 +128,7 @@ function onPickCountry(ev: Event) {
         />
         <span v-if="!available.has(d)" class="tm-tag tm-tag--outline pending">NOT MODELLED FOR {{ bodyName.toUpperCase() }}</span>
       </div>
-      <!-- The explanation spans the whole row, so an open panel never squeezes the columns. -->
-      <InfoPanel class="weights__panel" :id="`dim-${d}`" :title="DIM_LABEL[d].label" :open="open.has(`dim-${d}`)" :explanation="DIM_EXPLANATION[d]" />
+      <InfoPanel :id="`dim-${d}`" :title="DIM_LABEL[d].label" :open="activeInfo === `dim-${d}`" :explanation="DIM_EXPLANATION[d]" @close="closeInfo" />
       </template>
       </div>
     </fieldset>
@@ -180,7 +140,7 @@ function onPickCountry(ev: Event) {
           <label for="min-score" class="label">
             Minimum MSI: <span class="num">{{ Math.round(minScore * 100) }}</span>
           </label>
-          <InfoButton id="min-score" title="Minimum MSI" :open="open.has('min-score')" @toggle="toggle('min-score')" />
+          <InfoButton id="min-score" title="Minimum MSI" :open="activeInfo === 'min-score'" @toggle="toggle('min-score')" />
         </div>
       </div>
       <input
@@ -193,7 +153,7 @@ function onPickCountry(ev: Event) {
         :value="Math.round(minScore * 100)"
         @input="emit('minScore', Number(($event.target as HTMLInputElement).value) / 100)"
       />
-      <InfoPanel id="min-score" title="Minimum MSI" :open="open.has('min-score')" :explanation="CONTROL_EXPLANATION.minScore" />
+      <InfoPanel id="min-score" title="Minimum MSI" :open="activeInfo === 'min-score'" :explanation="CONTROL_EXPLANATION.minScore" @close="closeInfo" />
     </div>
 
     <fieldset class="group">
@@ -204,7 +164,7 @@ function onPickCountry(ev: Event) {
             <label for="lambda" class="label" title="Logistics penalty weight: reduces the score of sites far from roads">
               Prefer sites near a road <span class="num control__hint">λ = {{ lambda.toFixed(2) }} ({{ lambda === 0 ? "0 = off" : "active penalty" }})</span>
             </label>
-            <InfoButton id="road" title="Prefer sites near a road" :open="open.has('road')" @toggle="toggle('road')" />
+            <InfoButton id="road" title="Prefer sites near a road" :open="activeInfo === 'road'" @toggle="toggle('road')" />
           </div>
         </div>
         <input
@@ -221,7 +181,7 @@ function onPickCountry(ev: Event) {
         <p class="footnote control__help">
           λ (lambda) scales the road distance penalty: 0 evaluates pure terrain matching, while values up to 0.30 penalize remote sites further than 100 km from roads.
         </p>
-        <InfoPanel id="road" title="Prefer sites near a road" :open="open.has('road')" :explanation="CONTROL_EXPLANATION.road" />
+        <InfoPanel id="road" title="Prefer sites near a road" :open="activeInfo === 'road'" :explanation="CONTROL_EXPLANATION.road" @close="closeInfo" />
       </div>
 
       <div class="control">
@@ -235,15 +195,16 @@ function onPickCountry(ev: Event) {
               />
               <span class="label">Only new candidates (hide well-known analog regions)</span>
             </label>
-            <InfoButton id="new-only" title="Only new candidates" :open="open.has('new-only')" @toggle="toggle('new-only')" />
+            <InfoButton id="new-only" title="Only new candidates" :open="activeInfo === 'new-only'" @toggle="toggle('new-only')" />
           </div>
         </div>
         <InfoPanel
           id="new-only"
           title="Only new candidates"
-          :open="open.has('new-only')"
+          :open="activeInfo === 'new-only'"
           :explanation="CONTROL_EXPLANATION.newOnly"
           :action-heading="EXPLANATION_HEADINGS.switch"
+          @close="closeInfo"
         />
       </div>
     </fieldset>
@@ -259,7 +220,7 @@ function onPickCountry(ev: Event) {
             <InfoButton
               id="country-filter"
               title="Country filter"
-              :open="open.has('country-filter')"
+              :open="activeInfo === 'country-filter'"
               @toggle="toggle('country-filter')"
             />
           </div>
@@ -324,9 +285,10 @@ function onPickCountry(ev: Event) {
         <InfoPanel
           id="country-filter"
           title="Country filter"
-          :open="open.has('country-filter')"
+          :open="activeInfo === 'country-filter'"
           :explanation="CONTROL_EXPLANATION.countryFilter"
           :action-heading="EXPLANATION_HEADINGS.switch"
+          @close="closeInfo"
         />
       </div>
     </fieldset>
@@ -340,7 +302,7 @@ function onPickCountry(ev: Event) {
             <InfoButton
               id="aggregation"
               title="Score aggregation"
-              :open="open.has('aggregation')"
+              :open="activeInfo === 'aggregation'"
               @toggle="toggle('aggregation')"
             />
           </div>
@@ -366,9 +328,10 @@ function onPickCountry(ev: Event) {
         <InfoPanel
           id="aggregation"
           title="Score aggregation"
-          :open="open.has('aggregation')"
+          :open="activeInfo === 'aggregation'"
           :explanation="CONTROL_EXPLANATION.aggregation"
           :action-heading="EXPLANATION_HEADINGS.switch"
+          @close="closeInfo"
         />
       </div>
     </fieldset>

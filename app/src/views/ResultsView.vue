@@ -115,7 +115,6 @@ const readout = computed(() => {
     { label: "UNIQUE EARTH SITES", value: fmt(s.uniqueSites) },
     { label: "NEW CANDIDATES", value: fmt(s.newSites), status: true, tone: "signal" as const },
     { label: "KNOWN ANALOG SITES", value: fmt(s.knownSites) },
-    { label: "RUN", value: s.runId },
   ];
 });
 

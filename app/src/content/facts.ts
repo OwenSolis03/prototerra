@@ -32,7 +32,6 @@ export const HOME_FACTS = [
   { label: "MOON PATCHES", value: fmt(MOON_PATCHES) },
   { label: "TARGETS", value: String(TARGETS) },
   { label: "PAIRS SCORED", value: fmt(PAIRS) },
-  { label: "RUN", value: RUN_ID },
 ];
 
 /** Earth prefilter funnel stages, for the funnel chart (Algorithm STEP.05, Data). */
