@@ -448,32 +448,3 @@ def extract_patch(
         return None
 
     return dst.astype(np.float32, copy=False)
-
-    scales = getattr(src, "scales", None)
-    offsets = getattr(src, "offsets", None)
-    scale = scales[0] if scales else 1.0
-    offset = offsets[0] if offsets else 0.0
-    data = _clean_nodata(raw, src.nodata, scale=scale, offset=offset)
-    if not np.any(np.isfinite(data)):
-        return None
-
-    dst = np.full(dst_shape, np.nan, dtype=np.float32)
-    reproject(
-        source=data,
-        destination=dst,
-        src_transform=win_transform,
-        src_crs=src.crs,
-        src_nodata=np.nan,
-        dst_transform=dst_transform,
-        dst_crs=dst_crs,
-        dst_nodata=np.nan,
-        resampling=resampling,
-    )
-
-    dst[~np.isfinite(dst)] = np.nan
-    dst[np.abs(dst) > MAX_ABS_ELEV_M] = np.nan
-
-    if float(np.isfinite(dst).mean()) < MIN_VALID_FRAC:
-        return None
-
-    return dst.astype(np.float32, copy=False)

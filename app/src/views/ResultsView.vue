@@ -35,6 +35,10 @@ const {
   minScore,
   lambda,
   newOnly,
+  countryMode,
+  selectedCountries,
+  allCountries,
+  countryFilter,
   bodyTargets,
   available,
   dimInfo,
@@ -49,6 +53,10 @@ const {
   changeBody,
   changeWeight,
   choosePreset,
+  setCountryMode,
+  addCountry,
+  removeCountry,
+  clearCountries,
 } = useExplorer(universe);
 
 const stats = computed(() => (universe.value ? summary(universe.value) : null));
@@ -80,11 +88,15 @@ function chooseTablePreset(id: string) {
   choosePreset(id);
 }
 const presets = computed(() => (universe.value ? Object.entries(universe.value.mission_presets) : []));
-const picks = computed(() => (universe.value && tablePreset.value ? bestPerTarget(universe.value, tablePreset.value) : []));
+const picks = computed(() =>
+  universe.value && tablePreset.value
+    ? bestPerTarget(universe.value, tablePreset.value, countryFilter.value)
+    : [],
+);
 const countries = computed(() => (universe.value ? sitesByCountry(universe.value, 15) : []));
 const strip = computed(() => {
   if (!universe.value || !tablePreset.value) return [];
-  const by = bestMsiByBody(universe.value, tablePreset.value);
+  const by = bestMsiByBody(universe.value, tablePreset.value, countryFilter.value);
   return [
     { label: "MOON", points: by.Moon.map((p) => ({ name: p.name, value: p.msi })) },
     { label: "MARS", points: by.Mars.map((p) => ({ name: p.name, value: p.msi })) },
@@ -181,11 +193,18 @@ async function openFromTable(id: string, targetBody: Body) {
             :min-score="minScore"
             :lambda="lambda"
             :new-only="newOnly"
+            :country-mode="countryMode"
+            :selected-countries="selectedCountries"
+            :all-countries="allCountries"
             @preset="choosePreset"
             @weight="changeWeight"
             @min-score="(v: number) => (minScore = v)"
             @lambda="(v: number) => (lambda = v)"
             @new-only="(v: boolean) => (newOnly = v)"
+            @country-mode="setCountryMode"
+            @add-country="addCountry"
+            @remove-country="removeCountry"
+            @clear-countries="clearCountries"
           />
 
           <div class="explorer__maps">
@@ -331,7 +350,7 @@ async function openFromTable(id: string, targetBody: Body) {
         </div>
       </SectionBlock>
 
-      <SectionBlock id="limits" code="SEC.01.5" title="WHAT THIS DOES NOT CLAIM" subtitle="MODEL LIMITS AND THE CLAIMS TO AVOID">
+      <SectionBlock id="limits" code="SEC.01.5" title="WHAT THIS DOES NOT CLAIM" subtitle="MODEL BOUNDARIES AND INTERPRETATION NOTES">
         <div class="limits">
           <div>
             <p class="label">NOT MODELLED</p>
@@ -343,7 +362,7 @@ async function openFromTable(id: string, targetBody: Body) {
             </ul>
           </div>
           <div>
-            <p class="label">WHAT WE MUST NOT CLAIM</p>
+            <p class="label">INTERPRETATION BOUNDARIES</p>
             <ul class="list">
               <li v-for="c in NOT_TO_CLAIM" :key="c.lead">
                 <p class="label">{{ c.lead }}</p>

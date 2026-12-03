@@ -109,19 +109,19 @@ export const STEPS: Step[] = [
   },
   {
     code: "STEP.03",
-    title: "SIX TERRAIN FEATURES",
+    title: "SIX ROBUST TERRAIN FEATURES",
     summary:
-      "One function computes the same six terrain features for Earth, the Moon and Mars: mean and 90th-percentile slope, relief, hypsometric integral, detrended roughness and terrain ruggedness. Mean elevation is stored but never compared, because the vertical datums differ.",
+      "One function computes the same six peak-robust terrain features for Earth, the Moon and Mars: median and 90th-percentile slope, relief, hypsometric integral, Huber-detrended MAD roughness and median terrain ruggedness. Diagnostic means and mean elevation are stored for context but never matched across bodies.",
     formulas: [
-      String.raw`s_{ij}=\arctan\sqrt{\left(\frac{\partial z}{\partial x}\right)^{2}+\left(\frac{\partial z}{\partial y}\right)^{2}},\qquad \bar{s}=\operatorname{mean}(s),\qquad s_{90}=P_{90}(s)`,
+      String.raw`s_{ij}=\arctan\sqrt{\left(\frac{\partial z}{\partial x}\right)^{2}+\left(\frac{\partial z}{\partial y}\right)^{2}},\qquad s_{50}=P_{50}(s),\qquad s_{90}=P_{90}(s)`,
       String.raw`\text{relief}=P_{95}(z)-P_{5}(z),\qquad HI=\frac{\bar{z}-z_{\min}}{z_{\max}-z_{\min}}`,
-      String.raw`\hat{z}=ax+by+c\ \ (\text{least squares}),\qquad \sigma_d=\operatorname{std}\!\left(z-\hat{z}\right)`,
-      String.raw`TRI=\operatorname*{mean}_{(i,j)}\sqrt{\sum_{k\in N_8(i,j)}\left(z_k-z_{ij}\right)^{2}}`,
+      String.raw`\hat{z}=ax+by+c\ \ (\text{Huber IRLS}),\qquad \text{MAD}_d=1.4826\cdot\operatorname{MAD}\!\left(z-\hat{z}\right)`,
+      String.raw`TRI_{50}=\operatorname*{median}_{(i,j)}\sqrt{\sum_{k\in N_8(i,j)}\left(z_k-z_{ij}\right)^{2}}`,
     ],
     params: [
       param("FEATURES", "6"),
-      param("SLOPE", "MEAN · P90"),
-      param("ROUGHNESS", "σd · TRI"),
+      param("SLOPE", "P50 · P90"),
+      param("ROUGHNESS", "MADd · TRI50"),
       param("SHAPE", "RELIEF · HI"),
     ],
     snippets: [{ file: "scripts/pipeline/features.py", lang: "python", code: extractBlock(featuresPy, "def compute_features(") }],
@@ -169,7 +169,7 @@ export const STEPS: Step[] = [
     summary:
       "Features are expressed in Earth standard deviations. Each one is centred on its Earth median and scaled by Earth's median absolute deviation (MAD), after log1p on the long-tailed features. A z of 2 means two Earth deviations steeper than typical bare Earth ground.",
     formulas: [
-      String.raw`x'=\ln(1+x)\ \ \text{for relief},\ \sigma_d,\ TRI;\qquad z_k=\frac{x'_k-\operatorname{med}_E(x'_k)}{1.4826\cdot\operatorname{MAD}_E(x'_k)},\qquad \operatorname{MAD}=\operatorname{med}\left|x'-\operatorname{med}(x')\right|`,
+      String.raw`x'=\ln(1+x)\ \ \text{for relief},\ \text{MAD}_d,\ TRI_{50};\qquad z_k=\frac{x'_k-\operatorname{med}_E(x'_k)}{1.4826\cdot\operatorname{MAD}_E(x'_k)},\qquad \operatorname{MAD}=\operatorname{med}\left|x'-\operatorname{med}(x')\right|`,
     ],
     params: [
       param("LOG1P FEATURES", listOf(matchPy, "LOG_FEATURES").join(" · ")),
@@ -205,7 +205,7 @@ export const STEPS: Step[] = [
       param("ICE LEVEL σ", constOf(icePy, "ICE_LEVEL_SIGMA")),
     ],
     notes: [
-      "Topography uses mean slope, p90 slope, relief and the hypsometric integral (set 𝒯). Roughness uses σd and TRI (set ℛ).",
+      "Topography uses median slope (P50), p90 slope, relief and the hypsometric integral (set 𝒯). Roughness uses Huber-detrended MAD and median TRI (set ℛ).",
       "Missing NDVI (ice) counts as bare ground, so S_env = 1. Thermal and dust apply only to Mars.",
       "Near the equator (|latitude| < 15°, on the Earth patch or the target) the phase term is dropped and the divisor goes from 6 to 4. The dust phase is shifted by 180° in the southern hemisphere to align the seasons.",
       "I_E is 1 for an ice layer, 0.5 for frozen ground (daytime LST below 0 °C) and 0 otherwise.",

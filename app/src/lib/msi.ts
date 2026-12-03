@@ -72,6 +72,35 @@ export interface RankingResult {
   unranked: UnrankedTarget[];
 }
 
+export type CountryFilterMode = "exclude" | "include";
+
+export interface CountryFilter {
+  mode: CountryFilterMode;
+  countries: string[];
+}
+
+export function matchesCountryFilter(
+  country: string | null | undefined,
+  filter?: CountryFilter,
+): boolean {
+  if (!filter || filter.countries.length === 0) return true;
+  const label = country ?? "Unknown";
+  return filter.mode === "exclude"
+    ? !filter.countries.includes(label)
+    : filter.countries.includes(label);
+}
+
+/** Sorted list of unique country names across all analogs of the given targets. */
+export function availableCountries(targets: Target[]): string[] {
+  const set = new Set<string>();
+  for (const t of targets) {
+    for (const a of t.analogs) {
+      set.add(a.country ?? "Unknown");
+    }
+  }
+  return [...set].sort((a, b) => a.localeCompare(b));
+}
+
 export function rankTargets(
   targets: Target[],
   w: Weights,
@@ -80,6 +109,7 @@ export function rankTargets(
   newOnly = false,
   earthMissing = 0,
   minPresetCoverage = 0.6,
+  countryFilter?: CountryFilter,
 ): RankingResult {
   const ranked: RankedTarget[] = [];
   const unranked: UnrankedTarget[] = [];
@@ -110,6 +140,7 @@ export function rankTargets(
 
     const analogs = target.analogs
       .filter((analog) => !newOnly || analog.classification === "NEW_CANDIDATE")
+      .filter((analog) => matchesCountryFilter(analog.country, countryFilter))
       .map((analog) => ({
         analog,
         score: msiLog(analog, w, lambda, tdims, earthMissing),

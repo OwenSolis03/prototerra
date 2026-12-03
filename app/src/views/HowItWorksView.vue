@@ -34,6 +34,14 @@ onMounted(() => {
 onBeforeUnmount(() => observer?.disconnect());
 
 const idOf = (i: number) => `stage-${String(i + 1).padStart(2, "0")}`;
+
+const scrollToStage = (i: number) => {
+  const el = document.getElementById(idOf(i));
+  if (el) {
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    current.value = i + 1;
+  }
+};
 </script>
 
 <template>
@@ -43,7 +51,12 @@ const idOf = (i: number) => `stage-${String(i + 1).padStart(2, "0")}`;
     <nav class="progress" aria-label="Stages">
       <ol class="progress__list">
         <li v-for="(s, i) in STAGES" :key="s.code">
-          <a :href="`#${idOf(i)}`" class="label progress__link" :aria-current="current === i + 1 ? 'step' : undefined">
+          <a
+            :href="`#/how-it-works#${idOf(i)}`"
+            class="label progress__link"
+            :aria-current="current === i + 1 ? 'step' : undefined"
+            @click.prevent="scrollToStage(i)"
+          >
             <RGlyph v-if="current === i + 1" name="tick-left" tone="signal" :size="16" />
             {{ String(i + 1).padStart(2, "0") }} {{ s.title }}
           </a>

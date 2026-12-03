@@ -4,11 +4,14 @@ import { computed, ref, watch, type ComputedRef } from "vue";
 import type { Body, Dimension, DimensionInfo, Universe, Weights } from "@/lib/types";
 import { ZERO_WEIGHTS, fullWeights } from "@/lib/types";
 import {
+  availableCountries,
   availableDimensions,
   fmtLat,
   fmtLon,
   pct,
   rankTargets,
+  type CountryFilter,
+  type CountryFilterMode,
   type RankedTarget,
   type UnrankedTarget,
 } from "@/lib/msi";
@@ -32,6 +35,8 @@ export function useExplorer(universe: ComputedRef<Universe | null>) {
   const minScore = ref(0);
   const lambda = ref(0);
   const newOnly = ref(false);
+  const countryMode = ref<CountryFilterMode>("exclude");
+  const selectedCountries = ref<string[]>([]);
   const targetId = ref<string | null>(null);
   const analogIndex = ref(0);
 
@@ -62,6 +67,11 @@ export function useExplorer(universe: ComputedRef<Universe | null>) {
   });
   const earthMissing = computed(() => universe.value?.metadata.scoring_policy?.earth_missing_score ?? 0);
   const minCoverage = computed(() => universe.value?.metadata.scoring_policy?.min_preset_coverage ?? 0.6);
+  const allCountries = computed(() => availableCountries(universe.value?.targets ?? []));
+  const countryFilter = computed<CountryFilter>(() => ({
+    mode: countryMode.value,
+    countries: selectedCountries.value,
+  }));
 
   const ranking = computed(() =>
     rankTargets(
@@ -72,6 +82,7 @@ export function useExplorer(universe: ComputedRef<Universe | null>) {
       newOnly.value,
       earthMissing.value,
       minCoverage.value,
+      countryFilter.value,
     ),
   );
   const ranked = computed(() => ranking.value.ranked);
@@ -146,6 +157,27 @@ export function useExplorer(universe: ComputedRef<Universe | null>) {
     weights.value = fullWeights(data.mission_presets[id]!.weights);
   }
 
+  function setCountryMode(mode: CountryFilterMode) {
+    countryMode.value = mode;
+    analogIndex.value = 0;
+  }
+
+  function addCountry(country: string) {
+    if (!country || selectedCountries.value.includes(country)) return;
+    selectedCountries.value = [...selectedCountries.value, country];
+    analogIndex.value = 0;
+  }
+
+  function removeCountry(country: string) {
+    selectedCountries.value = selectedCountries.value.filter((c) => c !== country);
+    analogIndex.value = 0;
+  }
+
+  function clearCountries() {
+    selectedCountries.value = [];
+    analogIndex.value = 0;
+  }
+
   return {
     body,
     presetId,
@@ -153,6 +185,10 @@ export function useExplorer(universe: ComputedRef<Universe | null>) {
     minScore,
     lambda,
     newOnly,
+    countryMode,
+    selectedCountries,
+    allCountries,
+    countryFilter,
     targetId,
     analogIndex,
     bodyTargets,
@@ -169,5 +205,9 @@ export function useExplorer(universe: ComputedRef<Universe | null>) {
     changeBody,
     changeWeight,
     choosePreset,
+    setCountryMode,
+    addCountry,
+    removeCountry,
+    clearCountries,
   };
 }

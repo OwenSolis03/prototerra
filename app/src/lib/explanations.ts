@@ -75,6 +75,7 @@ export const CONTROL_EXPLANATION: {
   minScore: Explanation;
   road: Explanation;
   newOnly: Explanation;
+  countryFilter: Explanation;
   weightsShare: string;
 } = {
   weightsShare:
@@ -99,6 +100,13 @@ export const CONTROL_EXPLANATION: {
       "We mark Earth places inside nine well-known analog regions: the Atacama Desert, Iceland, the McMurdo Dry Valleys, Devon Island, Svalbard, Utah (MDRS), the Mojave Desert, Meteor Crater and the Pilbara.",
     slider: "When it is on, those places disappear from the results and only new candidates remain.",
     why: "The challenge asks to go beyond the sites everyone already uses. This shows what is left when the famous ones are taken out.",
+  },
+  countryFilter: {
+    what: "A filter to exclude countries where field deployment is restricted or focus on specific countries.",
+    measure: "Country attribution of each candidate patch from Natural Earth 1:10m administrative borders.",
+    slider:
+      "In Exclude mode, selected countries are hidden from the ranking, map and overview table. In Only include mode, only candidates inside the selected countries are shown.",
+    why: "Space agencies, universities and field teams face geopolitical, permitting and travel constraints. Filtering by country surfaces the best scientifically valid analogs that a team can actually reach.",
   },
 };
 

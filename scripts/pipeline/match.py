@@ -27,13 +27,13 @@ from .ice import S_ice
 logger = logging.getLogger(__name__)
 
 TOPO: list[str] = [
-    "mean_slope_deg",
+    "median_slope_deg",
     "p90_slope_deg",
     "relief_m",
     "hypsometric_integral",
 ]
-ROUGH: list[str] = ["detrended_std_m", "tri_m"]
-LOG_FEATURES: list[str] = ["relief_m", "detrended_std_m", "tri_m"]
+ROUGH: list[str] = ["detrended_mad_m", "tri_median_m"]
+LOG_FEATURES: list[str] = ["relief_m", "detrended_mad_m", "tri_median_m"]
 MATCH_FEATURES: list[str] = TOPO + ROUGH
 
 DIMENSION_KEYS: tuple[str, ...] = (
@@ -778,35 +778,6 @@ def load_layers(
             for out_col in colmap.values():
                 targets_out[out_col] = np.nan
             continue
-        layer = pd.read_parquet(dirs[key] / fname)
-        layer = layer.assign(target_id=layer["target_id"].astype(str))
-        sub = layer[["target_id", *colmap.keys()]].rename(columns=colmap)
-        clash = [c for c in colmap.values() if c in targets_out.columns]
-        if clash:
-            raise ValueError(f"Targets table already has column(s) {clash}")
-        targets_out = targets_out.merge(sub, on="target_id", how="left", validate="one_to_one")
-    return earth_out, targets_out
-    dirs = {"t12": Path(t12_dir), "t13": Path(t13_dir), "t14": Path(t14_dir)}
-    earth_out = earth.reset_index(drop=True).copy()
-    lat = earth_out["lat"].to_numpy(dtype=np.float64)
-    lon = earth_out["lon"].to_numpy(dtype=np.float64)
-    for key, (fname, cols) in LAYER_EARTH_COLUMNS.items():
-        layer = pd.read_parquet(dirs[key] / fname)
-        if len(layer) != len(earth_out):
-            raise ValueError(f"{dirs[key] / fname}: {len(layer)} rows != {len(earth_out)} Earth patches")
-        if not (
-            np.allclose(layer["lat"].to_numpy(dtype=np.float64), lat, atol=1e-6)
-            and np.allclose(layer["lon"].to_numpy(dtype=np.float64), lon, atol=1e-6)
-        ):
-            raise ValueError(f"{dirs[key] / fname}: lat/lon are not aligned with the Earth patch table")
-        for col in cols:
-            if col in earth_out.columns:
-                raise ValueError(f"Earth table already has column {col!r}")
-            earth_out[col] = layer[col].reset_index(drop=True)
-
-    targets_out = targets.reset_index(drop=True).copy()
-    targets_out["target_id"] = targets_out["target_id"].astype(str)
-    for key, (fname, colmap) in LAYER_TARGET_COLUMNS.items():
         layer = pd.read_parquet(dirs[key] / fname)
         layer = layer.assign(target_id=layer["target_id"].astype(str))
         sub = layer[["target_id", *colmap.keys()]].rename(columns=colmap)
