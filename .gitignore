@@ -109,4 +109,7 @@ montar-sitio.bat
 *.docx
 *.doc
 
+# Unpublished paper drafts (keep local only)
+docs/paper/
+
 
