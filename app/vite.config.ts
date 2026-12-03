@@ -8,6 +8,7 @@ export default defineConfig({
   plugins: [vue()],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+    dedupe: ["vue", "vue-router"],
   },
   // Lets the Algorithm page import ../scripts/pipeline/*.py?raw from the repository root.
   server: { fs: { allow: [".."] } },
