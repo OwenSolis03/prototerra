@@ -208,7 +208,10 @@ function onPickCountry(ev: Event) {
         />
       </div>
     </fieldset>
+    </div>
+    </div>
 
+    <div class="scenario__footer">
     <fieldset class="group">
       <legend class="label group__legend">Country filter</legend>
       <div class="control">
@@ -336,7 +339,6 @@ function onPickCountry(ev: Event) {
       </div>
     </fieldset>
     </div>
-    </div>
   </aside>
 </template>
 
@@ -360,14 +362,22 @@ function onPickCountry(ev: Event) {
   }
 }
 
+.scenario__footer {
+  display: grid;
+  gap: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: var(--stroke-hairline) solid var(--line-faint);
+
+  @media (min-width: 768px) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
 .weights {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: var(--space-4) var(--space-5);
-}
-
-.weights__panel {
-  grid-column: 1 / -1;
 }
 
 .control--cell {
@@ -393,47 +403,6 @@ function onPickCountry(ev: Event) {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-3);
-}
-
-.switch {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 40px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink-muted);
-  cursor: pointer;
-
-  &:hover {
-    color: var(--ink);
-  }
-}
-
-.switch__track {
-  position: relative;
-  width: 36px;
-  height: 20px;
-  border: var(--stroke-hairline) solid var(--line);
-  background: var(--surface-sunken);
-
-  &.is-on {
-    background: var(--signal);
-  }
-}
-
-.switch__thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  background: var(--ink);
-
-  .is-on > & {
-    transform: translateX(16px);
-  }
 }
 
 .group {
