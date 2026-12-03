@@ -4,6 +4,7 @@
 import { computed, ref } from "vue";
 import type { Body, Dimension, DimensionInfo, Preset, Weights } from "@/lib/types";
 import { DIMENSIONS } from "@/lib/types";
+import type { CountryFilterMode } from "@/lib/msi";
 import { DIM_LABEL } from "@/lib/content";
 import { CONTROL_EXPLANATION, DIM_EXPLANATION, EXPLANATION_HEADINGS, INTRO, PRESET_EXPLANATION } from "@/lib/explanations";
 import InfoButton from "./InfoButton.vue";
@@ -20,6 +21,9 @@ const props = defineProps<{
   minScore: number;
   lambda: number;
   newOnly: boolean;
+  countryMode: CountryFilterMode;
+  selectedCountries: string[];
+  allCountries: string[];
 }>();
 
 const emit = defineEmits<{
@@ -28,10 +32,14 @@ const emit = defineEmits<{
   minScore: [v: number];
   lambda: [v: number];
   newOnly: [v: boolean];
+  countryMode: [mode: CountryFilterMode];
+  addCountry: [country: string];
+  removeCountry: [country: string];
+  clearCountries: [];
 }>();
 
 // Keys of every explanation panel. "Show explanations" opens all of them.
-const KEYS = [...DIMENSIONS.map((d) => `dim-${d}`), "min-score", "road", "new-only"];
+const KEYS = [...DIMENSIONS.map((d) => `dim-${d}`), "min-score", "road", "new-only", "country-filter"];
 const STORE_KEY = "paf.explanations";
 
 // localStorage may be blocked (private mode, policies); the panel then just forgets the choice.
@@ -76,6 +84,18 @@ const presetEntries = computed(() =>
 
 const share = (d: Dimension) =>
   props.available.has(d) ? `${Math.round((props.weights[d] / total.value) * 100)}%` : "n/a";
+
+const remainingCountries = computed(() =>
+  props.allCountries.filter((c) => !props.selectedCountries.includes(c)),
+);
+
+function onPickCountry(ev: Event) {
+  const sel = ev.target as HTMLSelectElement;
+  if (sel.value) {
+    emit("addCountry", sel.value);
+    sel.value = "";
+  }
+}
 </script>
 
 <template>
@@ -221,6 +241,89 @@ const share = (d: Dimension) =>
           title="Only new candidates"
           :open="open.has('new-only')"
           :explanation="CONTROL_EXPLANATION.newOnly"
+          :action-heading="EXPLANATION_HEADINGS.switch"
+        />
+      </div>
+    </fieldset>
+
+    <fieldset class="group">
+      <legend class="label group__legend">Country filter</legend>
+      <div class="control">
+        <div class="control__row">
+          <div class="control__label">
+            <label for="country-select" class="label">
+              {{ countryMode === "exclude" ? "Exclude countries" : "Only include countries" }}
+            </label>
+            <InfoButton
+              id="country-filter"
+              title="Country filter"
+              :open="open.has('country-filter')"
+              @toggle="toggle('country-filter')"
+            />
+          </div>
+          <button
+            v-if="selectedCountries.length > 0"
+            type="button"
+            class="country-clear tm-focusable label"
+            @click="emit('clearCountries')"
+          >
+            CLEAR ({{ selectedCountries.length }})
+          </button>
+        </div>
+
+        <div class="chips" role="group" aria-label="Country filter mode">
+          <button
+            type="button"
+            class="tm-chip"
+            :aria-pressed="countryMode === 'exclude'"
+            @click="emit('countryMode', 'exclude')"
+          >
+            Exclude
+          </button>
+          <button
+            type="button"
+            class="tm-chip"
+            :aria-pressed="countryMode === 'include'"
+            @click="emit('countryMode', 'include')"
+          >
+            Only include
+          </button>
+        </div>
+
+        <select
+          id="country-select"
+          class="country-select tm-focusable"
+          aria-label="Add a country to the filter"
+          @change="onPickCountry"
+        >
+          <option value="">
+            + Add country to {{ countryMode === "exclude" ? "exclude" : "include" }}…
+          </option>
+          <option v-for="c in remainingCountries" :key="c" :value="c">{{ c }}</option>
+        </select>
+
+        <div v-if="selectedCountries.length > 0" class="chips" role="list" aria-label="Filtered countries">
+          <button
+            v-for="c in selectedCountries"
+            :key="c"
+            type="button"
+            role="listitem"
+            class="tm-chip country-pill"
+            :aria-label="`Remove ${c} from filter`"
+            @click="emit('removeCountry', c)"
+          >
+            {{ c }} <span aria-hidden="true">×</span>
+          </button>
+        </div>
+        <p v-else class="footnote control__help">
+          Showing all countries. Add countries to hide restricted regions or focus on specific territories.
+        </p>
+
+        <InfoPanel
+          id="country-filter"
+          title="Country filter"
+          :open="open.has('country-filter')"
+          :explanation="CONTROL_EXPLANATION.countryFilter"
           :action-heading="EXPLANATION_HEADINGS.switch"
         />
       </div>
@@ -390,5 +493,33 @@ const share = (d: Dimension) =>
     height: 16px;
     accent-color: var(--ink);
   }
+}
+
+.country-select {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border: var(--stroke-hairline) solid var(--line);
+  background: var(--surface-sunken);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.country-clear {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--signal);
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.country-pill {
+  gap: var(--space-1);
 }
 </style>

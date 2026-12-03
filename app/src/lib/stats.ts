@@ -1,6 +1,7 @@
 // Pure functions over the exported universe, for the Results overview, How It Works and Data pages.
 // Every number shown on the site is computed here from analogs_universe.json, or comes from content/facts.ts.
 import type { Analog, Body, Target, Universe } from "./types";
+import { matchesCountryFilter, type CountryFilter } from "./msi";
 
 export interface Summary {
   earthPatches: number;
@@ -48,13 +49,14 @@ export interface BestPick {
 }
 
 /** Best analog of each curated mission site for one preset, using the exported msi_by_preset values. */
-export function bestPerTarget(u: Universe, presetKey: string): BestPick[] {
+export function bestPerTarget(u: Universe, presetKey: string, countryFilter?: CountryFilter): BestPick[] {
   return u.targets
     .filter((t) => t.type === "CURATED")
     .map((target) => {
       let analog: Analog | null = null;
       let best = -Infinity;
       for (const a of target.analogs) {
+        if (!matchesCountryFilter(a.country, countryFilter)) continue;
         const v = a.msi_by_preset[presetKey];
         if (v != null && v > best) {
           best = v;
@@ -84,9 +86,13 @@ export function sitesByCountry(u: Universe, n: number): { country: string; count
 }
 
 /** Best MSI per curated target, split by body. Missing values are dropped. */
-export function bestMsiByBody(u: Universe, presetKey: string): Record<Body, { name: string; msi: number }[]> {
+export function bestMsiByBody(
+  u: Universe,
+  presetKey: string,
+  countryFilter?: CountryFilter,
+): Record<Body, { name: string; msi: number }[]> {
   const out: Record<Body, { name: string; msi: number }[]> = { Moon: [], Mars: [] };
-  for (const pick of bestPerTarget(u, presetKey)) {
+  for (const pick of bestPerTarget(u, presetKey, countryFilter)) {
     if (pick.msi != null) out[pick.target.body].push({ name: pick.target.name, msi: pick.msi });
   }
   return out;

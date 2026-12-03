@@ -1,10 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="12" fill="#121212"/>
-  <circle cx="32" cy="32" r="22" stroke="#716f70" stroke-width="2" stroke-dasharray="3 3"/>
-  <circle cx="32" cy="32" r="11" fill="#ff8500"/>
-  <circle cx="32" cy="32" r="4" fill="#dfdfdf"/>
-  <line x1="32" y1="4" x2="32" y2="10" stroke="#ff8500" stroke-width="2"/>
-  <line x1="32" y1="54" x2="32" y2="60" stroke="#ff8500" stroke-width="2"/>
-  <line x1="4" y1="32" x2="10" y2="32" stroke="#ff8500" stroke-width="2"/>
-  <line x1="54" y1="32" x2="60" y2="32" stroke="#ff8500" stroke-width="2"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="PROTOTERRA">
+  <rect width="512" height="512" rx="96" fill="#121212"/>
+  <g transform="translate(256 256) scale(0.94) translate(-280 -120)">
+    <defs>
+      <pattern id="fv-odots" width="16" height="16" patternUnits="userSpaceOnUse" x="6" y="6"><rect width="4" height="4" fill="#5f95c6"/></pattern>
+      <pattern id="fv-mdots" width="16" height="16" patternUnits="userSpaceOnUse" x="6" y="6"><rect width="4" height="4" fill="#716f70"/></pattern>
+      <pattern id="fv-hatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="12" fill="#8c3418"/></pattern>
+      <clipPath id="fv-earth"><circle cx="280" cy="120" r="104"/></clipPath>
+      <clipPath id="fv-gap"><path clip-rule="evenodd" fill-rule="evenodd" d="M0 -32 H560 V272 H0 Z M42 120 a110 110 0 1 0 220 0 a110 110 0 1 0 -220 0 Z M298 120 a110 110 0 1 0 220 0 a110 110 0 1 0 -220 0 Z"/></clipPath>
+    </defs>
+    <g clip-path="url(#fv-gap)">
+      <circle cx="280" cy="120" r="128" fill="none" stroke="#9ca3af" stroke-width="5"/>
+      <circle cx="280" cy="120" r="104" fill="#3f7cb5"/>
+      <rect x="176" y="16" width="208" height="208" fill="url(#fv-odots)" clip-path="url(#fv-earth)"/>
+      <path d="M232 22 L300 18 L318 34 L300 48 L292 62 L280 70 L272 84 L262 96 L268 104 L276 118 L284 128 L296 132 L318 140 L330 152 L326 172 L312 190 L302 210 L296 224 L290 214 L288 190 L282 168 L276 150 L270 138 L262 124 L254 110 L246 96 L236 78 L226 60 L220 40 Z" fill="#3f8f4f" clip-path="url(#fv-earth)"/>
+    </g>
+    <rect x="270" y="-18" width="20" height="20" fill="#ff8500"/>
+    <path d="M280 232 L280 241 M280 249 L280 258 M268 245 L277 245 M283 245 L292 245" stroke="#9ca3af" stroke-width="5" fill="none"/>
+    <circle cx="152" cy="120" r="104" fill="#8f8d8e"/>
+    <circle cx="152" cy="120" r="102" fill="url(#fv-mdots)"/>
+    <circle cx="408" cy="120" r="104" fill="#a8401f"/>
+    <circle cx="408" cy="120" r="102" fill="url(#fv-hatch)"/>
+  </g>
 </svg>

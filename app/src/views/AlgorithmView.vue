@@ -36,6 +36,15 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => observer?.disconnect());
+
+const scrollToStep = (index: number) => {
+  const id = `step-${String(index).padStart(2, "0")}`;
+  const el = document.getElementById(id);
+  if (el) {
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    current.value = index;
+  }
+};
 </script>
 
 <template>
@@ -66,7 +75,12 @@ onBeforeUnmount(() => observer?.disconnect());
         <nav class="index" aria-label="Algorithm steps">
           <ol class="index__list">
             <li v-for="(s, i) in STEPS" :key="s.code">
-              <a :href="`#step-${String(i + 1).padStart(2, '0')}`" class="label index__link" :aria-current="current === i + 1 ? 'step' : undefined">
+              <a
+                :href="`#/algorithm#step-${String(i + 1).padStart(2, '0')}`"
+                class="label index__link"
+                :aria-current="current === i + 1 ? 'step' : undefined"
+                @click.prevent="scrollToStep(i + 1)"
+              >
                 <RGlyph v-if="current === i + 1" name="tick-left" tone="signal" :size="16" />
                 {{ s.code }}
               </a>

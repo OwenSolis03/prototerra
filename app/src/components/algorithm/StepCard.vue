@@ -201,6 +201,7 @@ const limitsFor = (body: "Moon" | "Mars") => props.universe?.limits[body] ?? [];
   display: grid;
   gap: var(--space-5);
   min-width: 0;
+  scroll-margin-top: 96px;
   padding-bottom: var(--space-7);
   border-bottom: var(--stroke-hairline) solid var(--line-faint);
 }
